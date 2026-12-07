@@ -1,18 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import type { ScaledIngredient } from "@/lib/ScalableRecipe";
+import type { ParsedAmount } from "@/lib/units";
 import {
   convert,
   getUnitGroup,
   getUnitDisplay,
   formatParsedAmount,
+  formatMeasureAmount,
   parseAmountToken,
   convertParsedAmount,
-  isVolumeUnit,
-  getDefaultVolumeUnit,
-  closestCommonFraction,
-  roundDecimal,
+  readAsMeasure,
+  readAmountInSystem,
+  otherSystem,
+  snapParsedAmount,
 } from "@/lib/units";
 
 interface IngredientItemProps {
@@ -28,63 +30,118 @@ interface IngredientItemProps {
 
 export default function IngredientItem({ ingredient, onAnchor }: IngredientItemProps) {
   const { parsed, scaledAmount, unit, rest, original } = ingredient;
-  // null = use the threshold-default unit. Non-null = user explicitly picked, sticky.
+  // null = read the amount as a measure. Non-null = user explicitly picked, sticky.
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
+  // The string the input was seeded with. The displayed amount is a rounded
+  // reading of the stored one, and onAnchor re-derives the WHOLE recipe's scale
+  // from whatever is committed — so re-anchoring an untouched input drags every
+  // other line along by the rounding error. Committing a value the user never
+  // edited has to be a true no-op, which is also what frees the display to round
+  // for legibility rather than for round-tripping.
+  const editBaseline = useRef("");
+  // Escape sets this so the blur fired by the input's own unmount cannot commit
+  // the abandoned text — onBlur={commitEdit} still runs on the way out.
+  const editCancelled = useRef(false);
 
   if (!parsed || !scaledAmount) {
     return <>{original}</>;
   }
 
-  // Threshold-default unit for volumes is driven by the scaled ml value, but
-  // only for single amounts. A range like "1-2 tsp" has a midpoint that can
-  // straddle a threshold boundary (1.5 tsp ≈ 7.4 ml falls in the tbsp bucket),
-  // promoting it to "0.3-0.7 tbsp" — worse UX than keeping "1-2 tsp". Ranges
-  // therefore keep their source unit and the user can still override via the
-  // dropdown.
-  const thresholdUnit =
-    isVolumeUnit(unit) && scaledAmount.kind === "single"
-      ? getDefaultVolumeUnit(convert(scaledAmount.value, unit, "ml"))
-      : unit;
+  // The unit the amount reads best in, which is rarely the unit it is stored in:
+  // readAsMeasure picks it and carries the measuring size the amount reads as.
+  // A range keeps its source unit, because its midpoint can straddle a unit
+  // boundary (1.5 tsp ≈ 7.4 ml) and "0.3-0.7 tbsp" reads worse than the
+  // "1-2 tsp" it came from. A pick from the dropdown overrides the choice and is
+  // sticky, so anyone can ask for a unit the amount reads badly in.
+  const reading =
+    selectedUnit === null && scaledAmount.kind === "single"
+      ? readAsMeasure(scaledAmount.value, unit)
+      : null;
+  const displayUnit = selectedUnit ?? reading?.unit ?? unit;
 
-  const displayUnit = selectedUnit ?? thresholdUnit;
-
-  // formatAmount rounds to 2 dp, so format the unrounded converted amount
-  // directly — pre-rounding here would re-introduce the ¼ → 0.3 precision loss.
+  // Convert from the unrounded scaled value: rounding before the conversion
+  // would feed it the ¼ → 0.3 precision loss, and every reading downstream
+  // inherits it. Rounding is the last thing that happens to an amount.
   const convertedAmount = convertParsedAmount(scaledAmount, unit, displayUnit);
-  const displayString = formatParsedAmount(convertedAmount);
+  // What the line shows, in the order the cases are decided:
+  //   - a reading: the size it chose, in the unit it chose it in.
+  //   - the stored unit, asked for from the dropdown: the stored figure digit
+  //     for digit, which is how anyone checks what the recipe actually says, and
+  //     what keeps a deliberate 2.7 tbsp at 2.7.
+  //   - any other unit from the dropdown: the conversion read onto that unit's
+  //     sizes, since its decimals are residue rather than an amount someone
+  //     wrote — 45 ml is 3.0433 tbsp, which reads as 3.
+  const displayAmount: ParsedAmount = reading
+    ? { kind: "single", value: reading.value }
+    : displayUnit === unit
+      ? convertedAmount
+      : snapParsedAmount(convertedAmount, displayUnit);
+  const displayString = formatMeasureAmount(displayAmount);
+  // The second figure on the line is whichever one the headline is not:
+  //
+  //   - headline in a unit the recipe does not use — the recipe's own figure,
+  //     exactly as stored. A reading may sit a seventh away, so it is a measure
+  //     of its own rather than what the recipe says, and what it says stays on
+  //     the line.
+  //   - headline in the recipe's own unit — the same amount in the other
+  //     measuring system, because otherwise nothing on the line answers "what do
+  //     I reach for". It is a conversion of the figure beside it rather than the
+  //     figure itself, which is what the approximate sign marks.
+  const storedFigure =
+    unit && displayUnit !== unit
+      ? `${formatMeasureAmount(scaledAmount)} ${getUnitDisplay(unit)}`
+      : null;
+  const crossSystem =
+    unit && displayUnit === unit
+      ? readAmountInSystem(scaledAmount, unit, otherSystem(unit))
+      : null;
+  const hint = storedFigure
+    ? { text: storedFigure, approximate: false }
+    : crossSystem && {
+        text: `${formatMeasureAmount(crossSystem.amount)} ${getUnitDisplay(crossSystem.unit)}`,
+        approximate: true,
+      };
   const unitGroup = getUnitGroup(unit);
 
-  // Hint = closest common fraction in the threshold unit. Single-amount, volume only.
-  // Suppressed when display unit == threshold unit and the rounded values agree.
-  let hintLabel: string | null = null;
-  if (scaledAmount.kind === "single" && isVolumeUnit(unit) && thresholdUnit) {
-    const valueInHintUnit = convert(scaledAmount.value, unit, thresholdUnit);
-    const hint = closestCommonFraction(valueInHintUnit, thresholdUnit);
-    if (hint) {
-      const redundant =
-        displayUnit === thresholdUnit &&
-        roundDecimal(valueInHintUnit) === roundDecimal(hint.value);
-      if (!redundant) hintLabel = hint.label;
-    }
-  }
-
   function startEdit() {
+    // Seeded with the decimal and never the glyph: a text input is where someone
+    // types 0.75, and the number is what everything downstream operates on.
+    //
     // For ranges, pre-fill with the midpoint as a single value — commitEdit
     // rejects range input, so showing "6-10" would silently no-op on Enter.
-    const initial =
-      convertedAmount.kind === "range"
-        ? formatParsedAmount({
-            kind: "single",
-            value: (convertedAmount.min + convertedAmount.max) / 2,
-          })
-        : displayString;
+    const initial = formatParsedAmount(
+      displayAmount.kind === "range"
+        ? { kind: "single", value: (displayAmount.min + displayAmount.max) / 2 }
+        : displayAmount,
+    );
+    editBaseline.current = initial;
+    editCancelled.current = false;
     setEditValue(initial);
     setEditing(true);
   }
 
   function commitEdit() {
+    setEditing(false);
+    if (editCancelled.current) {
+      editCancelled.current = false;
+      return;
+    }
+    // An unchanged input anchors nothing — see editBaseline. Trimmed, because
+    // the input is free text and " 3 " is the same edit as "3".
+    //
+    // A not-yet-collapsed RANGE is the exception: committing its midpoint
+    // unchanged is exactly how the user collapses "3-5" to "4", and
+    // anchorIngredientAmount records that rangeAnchor even when the scale does
+    // not move. An already-collapsed range arrives here as a single, and a
+    // conversion preserves the kind, so the displayed amount answers this.
+    if (
+      displayAmount.kind === "single" &&
+      editValue.trim() === editBaseline.current.trim()
+    ) {
+      return;
+    }
     const typed = parseAmountToken(editValue);
     // Reject ranges and invalid input — single-value anchor only.
     if (
@@ -97,12 +154,14 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
       const inBaseUnit = convert(typed.value, displayUnit, unit);
       onAnchor(inBaseUnit);
     }
-    setEditing(false);
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Enter") commitEdit();
-    if (e.key === "Escape") setEditing(false);
+    if (e.key === "Escape") {
+      editCancelled.current = true;
+      setEditing(false);
+    }
   }
 
   return (
@@ -152,9 +211,19 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
           </select>
         </>
       )}
-      {hintLabel && (
-        <span className="ml-1 text-sm text-gray-400" aria-label={`approximately ${hintLabel}`}>
-          (≈ {hintLabel})
+      {hint && (
+        <span className="ml-1 text-sm text-muted-foreground">
+          (
+          {hint.approximate && (
+            <>
+              {/* The sign is what a cook reads; the word is what a screen reader
+                  reads, because ≈ is not announced at default verbosity and a
+                  hint that reads as exact is worse than no hint. */}
+              <span aria-hidden="true">≈ </span>
+              <span className="sr-only">about </span>
+            </>
+          )}
+          {hint.text})
         </span>
       )}
       {rest ? ` ${rest}` : ""}
