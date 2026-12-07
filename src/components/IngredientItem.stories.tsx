@@ -62,12 +62,33 @@ export const UnicodeFraction: Story = {
   args: { ingredient: scaled("1/2 cup milk") },
 };
 
+// Stored in ml, displayed in the threshold unit: 45 ml is 3.0433 tbsp, read as
+// the 3 tbsp a kitchen can actually measure.
+export const SnappedConversion: Story = {
+  args: { ingredient: scaled("45 ml olive oil") },
+};
+
+export const StoredUnitRevealsExactAmount: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Only a converted amount is read onto the nearest cooking fraction. Choosing the unit the recipe stored — ml here — shows the amount exactly, which is the escape hatch for a line the fractions cannot describe.",
+      },
+    },
+  },
+  args: { ingredient: scaled("45 ml olive oil") },
+  play: async ({ canvas }) => {
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "ml");
+  },
+};
+
 export const EditingAmount: Story = {
   parameters: {
     docs: {
       description: {
         story:
-          "Clicking the amount reveals a text input. Accepts integers, decimals, fractions (3/4), unicode fractions (½), and mixed (1½). Range input is rejected; single numbers anchor the whole recipe.",
+          "Clicking the amount reveals a text input. Accepts integers, decimals, fractions (3/4), unicode fractions (½), and mixed (1½). Range input is rejected; single numbers anchor the whole recipe. Committing the value unchanged anchors nothing, so the amount on display need not round-trip.",
       },
     },
   },
