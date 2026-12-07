@@ -10,7 +10,8 @@ import {
   parseYield,
   roundDecimal,
   getDefaultVolumeUnit,
-  closestCommonFraction,
+  snapToCommonFraction,
+  snapParsedAmount,
   unitKeyForAlias,
   isWeightUnit,
   isLengthUnit,
@@ -199,83 +200,126 @@ describe("getDefaultVolumeUnit", () => {
   });
 });
 
-describe("closestCommonFraction", () => {
-  it("snaps 0.4 cup to ⅓ cup", () => {
-    const hint = closestCommonFraction(0.4, "cup");
-    expect(hint?.label).toBe("⅓ cup");
-    expect(hint?.value).toBeCloseTo(1 / 3, 4);
+describe("snapToCommonFraction", () => {
+  it("snaps 0.4 cup to a third", () => {
+    expect(snapToCommonFraction(0.4, "cup")).toBeCloseTo(1 / 3, 4);
   });
 
-  it("snaps 0.7 cup to ⅔ cup", () => {
-    const hint = closestCommonFraction(0.7, "cup");
-    expect(hint?.label).toBe("⅔ cup");
+  it("snaps 0.7 cup to two thirds", () => {
+    expect(snapToCommonFraction(0.7, "cup")).toBeCloseTo(2 / 3, 4);
   });
 
-  it("snaps 0.5 cup to ½ cup", () => {
-    const hint = closestCommonFraction(0.5, "cup");
-    expect(hint?.label).toBe("½ cup");
-    expect(hint?.value).toBe(0.5);
+  it("leaves a half cup alone", () => {
+    expect(snapToCommonFraction(0.5, "cup")).toBe(0.5);
   });
 
-  it("snaps 1.4 cup to 1⅓ cup (mixed)", () => {
-    const hint = closestCommonFraction(1.4, "cup");
-    expect(hint?.label).toBe("1⅓ cup");
+  it("snaps 1.4 cup to one and a third (mixed)", () => {
+    expect(snapToCommonFraction(1.4, "cup")).toBeCloseTo(4 / 3, 4);
   });
 
-  it("snaps 2.029 tbsp to 2 tbsp (integer)", () => {
-    const hint = closestCommonFraction(2.029, "tbsp");
-    expect(hint?.label).toBe("2 tbsp");
-    expect(hint?.value).toBe(2);
+  it("snaps 2.029 tbsp to a whole 2", () => {
+    expect(snapToCommonFraction(2.029, "tbsp")).toBe(2);
   });
 
-  it("snaps 1.7 tbsp to 1⅔ tbsp", () => {
-    const hint = closestCommonFraction(1.7, "tbsp");
-    expect(hint?.label).toBe("1⅔ tbsp");
+  it("snaps 1.7 tbsp to one and two thirds", () => {
+    expect(snapToCommonFraction(1.7, "tbsp")).toBeCloseTo(5 / 3, 4);
   });
 
-  it("snaps 0.67 tbsp to ⅔ tbsp", () => {
-    const hint = closestCommonFraction(0.67, "tbsp");
-    expect(hint?.label).toBe("⅔ tbsp");
-    expect(hint?.value).toBeCloseTo(2 / 3, 4);
+  it("snaps 0.8 tbsp to three quarters (three quarters still beats two thirds)", () => {
+    expect(snapToCommonFraction(0.8, "tbsp")).toBe(0.75);
   });
 
-  it("snaps 0.33 tbsp to ⅓ tbsp", () => {
-    const hint = closestCommonFraction(0.33, "tbsp");
-    expect(hint?.label).toBe("⅓ tbsp");
-    expect(hint?.value).toBeCloseTo(1 / 3, 4);
+  it("snaps 1.2 tsp to one and a quarter", () => {
+    expect(snapToCommonFraction(1.2, "tsp")).toBe(1.25);
   });
 
-  it("snaps 0.8 tbsp to ¾ tbsp (¾ still wins over ⅔)", () => {
-    const hint = closestCommonFraction(0.8, "tbsp");
-    expect(hint?.label).toBe("¾ tbsp");
+  it("snaps 0.12 tsp to an eighth", () => {
+    // Just under the smallest fraction a tsp carries, and still nearer to it
+    // than to nothing — so the floor is half of an eighth, not an eighth.
+    expect(snapToCommonFraction(0.12, "tsp")).toBe(0.125);
   });
 
-  it("snaps 0.67 tsp to ⅔ tsp", () => {
-    const hint = closestCommonFraction(0.67, "tsp");
-    expect(hint?.label).toBe("⅔ tsp");
-    expect(hint?.value).toBeCloseTo(2 / 3, 4);
+  it("is a fixed point on a value already on the lattice", () => {
+    // What makes repeated open/commit cycles of a displayed amount safe.
+    expect(snapToCommonFraction(3, "tbsp")).toBe(3);
+    expect(snapToCommonFraction(0.25, "tsp")).toBe(0.25);
+    expect(snapToCommonFraction(7 / 3, "tbsp")).toBeCloseTo(7 / 3, 6);
   });
 
-  it("snaps 0.33 tsp to ⅓ tsp", () => {
-    const hint = closestCommonFraction(0.33, "tsp");
-    expect(hint?.label).toBe("⅓ tsp");
+  describe("the residue it exists to remove", () => {
+    it("reads 45 ml as 3 tbsp", () => {
+      expect(snapToCommonFraction(45 / 14.7868, "tbsp")).toBe(3);
+    });
+
+    it("reads 30 ml as 2 tbsp", () => {
+      expect(snapToCommonFraction(30 / 14.7868, "tbsp")).toBe(2);
+    });
+
+    it("reads 90 ml as a third of a cup", () => {
+      expect(snapToCommonFraction(90 / 236.588, "cup")).toBeCloseTo(1 / 3, 4);
+    });
+
+    it("reads 120 ml as half a cup", () => {
+      expect(snapToCommonFraction(120 / 236.588, "cup")).toBe(0.5);
+    });
+
+    it("reads 100 ml as 6 and three quarter tbsp", () => {
+      expect(snapToCommonFraction(100 / 14.7868, "tbsp")).toBe(6.75);
+    });
   });
 
-  it("snaps 1.2 tsp to 1¼ tsp", () => {
-    const hint = closestCommonFraction(1.2, "tsp");
-    expect(hint?.label).toBe("1¼ tsp");
+  it("answers the nearest measure even when that misreports the amount", () => {
+    // Deliberate: there is no tolerance, so 0.9 cup is reported as the 1 cup it
+    // is closest to. Snapping always names something measurable, and accepts
+    // being wrong by up to half the gap between two fractions to do it. A
+    // tolerance would belong here if this ever matters more than legibility.
+    expect(snapToCommonFraction(213 / 236.588, "cup")).toBe(1);
   });
 
-  it("snaps 0.12 tsp to ⅛ tsp", () => {
-    const hint = closestCommonFraction(0.12, "tsp");
-    expect(hint?.label).toBe("⅛ tsp");
+  it("leaves a value nearer nothing than the smallest fraction alone", () => {
+    // 5 ml asked for in cups. 0 is on the lattice but is not an amount, so
+    // there is nothing here to snap to and the reading stays honest.
+    expect(snapToCommonFraction(5 / 236.588, "cup")).toBeCloseTo(0.0211, 4);
+    expect(snapToCommonFraction(0.1, "cup")).toBe(0.1);
+    expect(snapToCommonFraction(0, "cup")).toBe(0);
   });
 
-  it("returns null for units without a defined fraction set (ml, oz, g)", () => {
-    expect(closestCommonFraction(90, "ml")).toBeNull();
-    expect(closestCommonFraction(2, "oz")).toBeNull();
-    expect(closestCommonFraction(200, "g")).toBeNull();
-    expect(closestCommonFraction(3, "fl oz")).toBeNull();
+  it("passes through units a cook does not measure in fractions", () => {
+    expect(snapToCommonFraction(90, "ml")).toBe(90);
+    expect(snapToCommonFraction(2, "oz")).toBe(2);
+    expect(snapToCommonFraction(200, "g")).toBe(200);
+    expect(snapToCommonFraction(3.38, "fl oz")).toBe(3.38);
+    expect(snapToCommonFraction(3.04, null)).toBe(3.04);
+  });
+});
+
+describe("snapParsedAmount", () => {
+  it("snaps a single", () => {
+    expect(snapParsedAmount({ kind: "single", value: 2.029 }, "tbsp")).toEqual({
+      kind: "single",
+      value: 2,
+    });
+  });
+
+  it("snaps both ends of a range", () => {
+    // "3-5 tsp" read in tbsp: 1 exactly, and 1.6667 which is a lattice point.
+    const snapped = snapParsedAmount(
+      { kind: "range", min: (3 * 4.92892) / 14.7868, max: (5 * 4.92892) / 14.7868 },
+      "tbsp",
+    );
+    expect(snapped.kind).toBe("range");
+    if (snapped.kind !== "range") return;
+    expect(snapped.min).toBe(1);
+    expect(snapped.max).toBeCloseTo(5 / 3, 4);
+    expect(snapped.min).toBeLessThanOrEqual(snapped.max);
+  });
+
+  it("passes a range through for a unit with no lattice", () => {
+    expect(snapParsedAmount({ kind: "range", min: 90.4, max: 120.7 }, "ml")).toEqual({
+      kind: "range",
+      min: 90.4,
+      max: 120.7,
+    });
   });
 });
 
