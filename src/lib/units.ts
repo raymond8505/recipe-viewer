@@ -142,61 +142,15 @@ export function getDefaultVolumeUnit(amountInMl: number): "tsp" | "tbsp" | "cup"
   return "cup";
 }
 
-// Per-unit "common cooking fractions" used for hint snapping.
-// Mass/ml/fl-oz/pt/qt/gal/L/oz/lb/g/kg deliberately omitted — no hint for those.
-const COMMON_FRACTIONS_PER_UNIT: Record<string, [number, string][]> = {
-  cup:  [[1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]],
-  tbsp: [[1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]],
-  tsp:  [[1 / 8, "⅛"], [1 / 4, "¼"], [1 / 3, "⅓"], [1 / 2, "½"], [2 / 3, "⅔"], [3 / 4, "¾"]],
+// The fractions a cook measures a unit in, ascending — snapToCommonFraction reads
+// the first entry as the smallest point of the lattice. The other volumes (ml,
+// fl oz, pt, qt, gal, L) and every weight are deliberately absent: a pound has no
+// customary fractions to read an amount onto, and 3.04 ml really is 3.04 ml.
+const COMMON_FRACTIONS_PER_UNIT: Record<string, number[]> = {
+  cup:  [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4],
+  tbsp: [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4],
+  tsp:  [1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4],
 };
-
-export interface FractionHint {
-  /** Snapped value in the hint unit (used by caller for redundancy suppression). */
-  value: number;
-  /** Human-readable label, including the unit display name. */
-  label: string;
-}
-
-/**
- * Find the closest common-fraction snap for `value` expressed in `unit`.
- * Returns null when the unit has no defined fraction set (mass, ml, etc.).
- * Callers handle redundancy suppression (hide when label and displayed value agree).
- */
-export function closestCommonFraction(value: number, unit: string): FractionHint | null {
-  const fractions = COMMON_FRACTIONS_PER_UNIT[unit];
-  if (!fractions) return null;
-
-  const display = getUnitDisplay(unit);
-  const wholePart = Math.floor(value);
-  const candidates: FractionHint[] = [];
-
-  // Consider the floor and floor+1 wholes; snap targets are W, W+frac, (W+1), (W+1)+frac.
-  for (const w of [wholePart, wholePart + 1]) {
-    if (w < 0) continue;
-    if (w > 0) {
-      candidates.push({ value: w, label: `${w} ${display}` });
-    }
-    for (const [fracVal, fracStr] of fractions) {
-      candidates.push({
-        value: w + fracVal,
-        label: w === 0 ? `${fracStr} ${display}` : `${w}${fracStr} ${display}`,
-      });
-    }
-  }
-
-  if (candidates.length === 0) return null;
-
-  let best = candidates[0];
-  let bestDelta = Math.abs(best.value - value);
-  for (const c of candidates) {
-    const d = Math.abs(c.value - value);
-    if (d < bestDelta) {
-      best = c;
-      bestDelta = d;
-    }
-  }
-  return best;
-}
 
 // Amount parsing: integers, decimals, ASCII and unicode fractions, mixed numbers,
 // and ranges. Consumed by ScalableRecipe and IngredientItem.
@@ -304,8 +258,25 @@ export function roundParsedAmount(a: ParsedAmount): ParsedAmount {
 export function snapToCommonFraction(value: number, unit: string | null): number {
   if (!unit || !Number.isFinite(value)) return value;
   const fractions = COMMON_FRACTIONS_PER_UNIT[unit];
-  if (!fractions || value < fractions[0][0] / 2) return value;
-  return closestCommonFraction(value, unit)?.value ?? value;
+  if (!fractions || value < fractions[0] / 2) return value;
+
+  const whole = Math.floor(value);
+  let best = value;
+  let bestDelta = Infinity;
+  // The floor and the floor plus one bracket `value` from both sides, so their
+  // wholes and fractions are every point it can be nearest to. A whole of 0
+  // offers only its fractions, because 0 is not an amount.
+  for (const w of [whole, whole + 1]) {
+    if (w < 0) continue;
+    for (const candidate of w > 0 ? [w, ...fractions.map((f) => w + f)] : fractions) {
+      const delta = Math.abs(candidate - value);
+      if (delta < bestDelta) {
+        best = candidate;
+        bestDelta = delta;
+      }
+    }
+  }
+  return best;
 }
 
 /**
