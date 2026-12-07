@@ -308,3 +308,99 @@ describe("IngredientItem — anchor (editing)", () => {
     expect(parentClick).not.toHaveBeenCalled();
   });
 });
+
+// onAnchor re-derives the whole recipe's ingredient scale, and the edit input is
+// seeded from the ROUNDED display string, so a commit of a value the user never
+// touched would rescale every other line by the rounding error. These lock the
+// no-op, which is what lets the display round for legibility.
+describe("IngredientItem — committing an untouched amount", () => {
+  it("does not anchor when Enter is pressed without typing", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("does not anchor when the input blurs without typing", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("does not anchor a quarter teaspoon committed unchanged", () => {
+    // A quarter is the amount most exposed to this: its pre-fill is short
+    // enough that an unchanged commit looks harmless, while the relative error
+    // of mis-rounding it is the largest. The guard — not the number of digits
+    // on display — is what holds the recipe scale still here.
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem
+        ingredient={makeIngredient("¼ tsp everything bagel seasoning")}
+        onAnchor={onAnchor}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("treats a whitespace-only change as untouched", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: " 2 " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("still anchors a genuine change", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "3" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAnchor).toHaveBeenCalledWith(3);
+  });
+
+  it("discards an edited value on Escape", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "99" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("anchors again on the edit after an escaped one", () => {
+    // Escape latches "do not commit" to survive the blur its own unmount fires;
+    // re-opening the editor has to clear that latch.
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAnchor).toHaveBeenCalledWith(5);
+  });
+
+  // The one case where committing the pre-filled value MUST still anchor:
+  // anchorIngredientAmount records a rangeAnchor even at unchanged scale, and
+  // that write is how a range collapses to its midpoint.
+  it("still collapses an un-anchored range committed at its midpoint", () => {
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem ingredient={makeIngredient("3-5 cloves garlic")} onAnchor={onAnchor} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).toHaveBeenCalledWith(4);
+  });
+});
