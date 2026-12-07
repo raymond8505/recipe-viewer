@@ -57,27 +57,51 @@ export const RangeScaled: Story = {
   args: { ingredient: scaled("3-5 cloves garlic", 2) },
 };
 
-// Unicode fraction round-trips through formatAmount
+// Half a cup is a size a measuring set holds, so the line is labelled with it
 export const UnicodeFraction: Story = {
   args: { ingredient: scaled("1/2 cup milk") },
 };
 
-// Stored in ml, displayed in the threshold unit: 45 ml is 3.0433 tbsp, read as
-// the 3 tbsp a kitchen can measure, with the stored figure kept beside it.
+// Stored in ml and read in the unit it reads best in: 45 ml is 3.0433 tbsp, read
+// as the 3 tbsp a kitchen can scoop, with the stored figure kept beside it.
 export const SnappedConversion: Story = {
   args: { ingredient: scaled("45 ml olive oil") },
 };
 
-export const UnsnappableConversion: Story = {
+export const ReadsInASmallerUnit: Story = {
   parameters: {
     docs: {
       description: {
         story:
-          "100 ml is 0.4226 cup. The nearest cooking fraction is a half, which would claim 18% more than the recipe says, so the reading is left as it is — a fraction is only used where it is within an eighth of the real amount.",
+          "The unit is whichever one reads closest, not whichever one the size of the amount suggests. 20 ml is 1.35 tbsp, and a half is the only tablespoon size near it — a tenth over. The same amount is 4.06 tsp, which reads as 4 to within 1.4%, so the line drops to teaspoons.",
       },
     },
   },
-  args: { ingredient: scaled("100 ml chicken stock") },
+  args: { ingredient: scaled("20 ml rice vinegar") },
+};
+
+export const GlyphReading: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "140 ml is 0.5917 cup, which reads as two thirds — 12.7% over, and the only cup-sized reading it has. The glyph is what a cook looks for in a drawer; the 140 ml beside it is what the recipe says, because a reading this loose is a measure of its own rather than the recipe's figure.",
+      },
+    },
+  },
+  args: { ingredient: scaled("140 ml water") },
+};
+
+export const AmountWithNoReading: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer — is 18% less than that. Past a seventh of the amount a size stops being a reading of it and starts overstating the recipe, so the line keeps the recipe's own unit and prints no second figure.",
+      },
+    },
+  },
+  args: { ingredient: scaled("3 ml vanilla extract") },
 };
 
 export const StoredUnitRevealsExactAmount: Story = {
@@ -85,13 +109,28 @@ export const StoredUnitRevealsExactAmount: Story = {
     docs: {
       description: {
         story:
-          "Only a converted amount is read onto the nearest cooking fraction. Choosing the unit the recipe stored — ml here — makes the amount the headline figure, and the parenthetical drops away because the number is now exact.",
+          "Only a converted amount is read onto a measuring size. Choosing the unit the recipe stored — ml here — makes the amount the headline figure, and the parenthetical drops away because the number is now exact.",
       },
     },
   },
   args: { ingredient: scaled("45 ml olive oil") },
   play: async ({ canvas }) => {
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "ml");
+  },
+};
+
+export const EditingAGlyphReading: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The glyph is a label, and the amount under it is a number. Opening the editor on a line that reads ⅔ seeds the input with 0.67, because a text input is where someone types 0.75 and not three quarters — and what is committed anchors the whole recipe, so it has to be a figure.",
+      },
+    },
+  },
+  args: { ingredient: scaled("140 ml water") },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /edit amount/i }));
   },
 };
 
