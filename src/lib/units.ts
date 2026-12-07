@@ -134,22 +134,36 @@ export function formatAmount(n: number): string {
   return String(roundDecimal(n, 2));
 }
 
-// Volume threshold rule: a single value's ml-equivalent picks the default unit.
-// Ranges in ScalableRecipe pass through their midpoint; see callers in IngredientItem.
-export function getDefaultVolumeUnit(amountInMl: number): "tsp" | "tbsp" | "cup" {
-  if (amountInMl < 7) return "tsp";
-  if (amountInMl <= 60) return "tbsp";
-  return "cup";
-}
-
-// The fractions a cook measures a unit in, ascending — snapToCommonFraction reads
-// the first entry as the smallest point of the lattice. The other volumes (ml,
-// fl oz, pt, qt, gal, L) and every weight are deliberately absent: a pound has no
-// customary fractions to read an amount onto, and 3.04 ml really is 3.04 ml.
-const COMMON_FRACTIONS_PER_UNIT: Record<string, number[]> = {
+// The sizes a measuring set holds, ascending — snapToMeasuringSize reads the
+// first entry as the smallest point of the lattice. A tablespoon comes in halves
+// and nothing else; there is no third, quarter or two-thirds tablespoon to pick
+// up, so reading 20 ml as "1.33 tbsp" names a tool nobody owns. The other
+// volumes (ml, fl oz, pt, qt, gal, L) and every weight have no lattice at all: a
+// pound is not measured in customary fractions, and 3.04 ml really is 3.04 ml.
+//
+// An eighth cup exists in fuller sets and is deliberately absent — a cook writes
+// that amount "2 tbsp", and admitting it would let ⅛ cup take readAsMeasure's
+// larger-unit tie-break from the 2 tbsp that is the same volume.
+const MEASURING_SIZES_PER_UNIT: Record<string, number[]> = {
   cup:  [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4],
-  tbsp: [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4],
-  tsp:  [1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4],
+  tbsp: [1 / 2],
+  tsp:  [1 / 8, 1 / 4, 1 / 2, 3 / 4],
+};
+
+// The units a reading may be offered in, largest first. readAsMeasure's
+// tie-break is this order, and `cup` leading it is what makes 60 ml "¼ cup"
+// rather than the 4 tbsp that is the identical volume.
+const MEASURE_UNITS = ["cup", "tbsp", "tsp"] as const;
+
+// How many of a unit a cook counts out before the next size up is the better
+// tool. 140 ml is 9.5 tbsp to within a third of a percent and nobody scoops
+// that, so capping tbsp at 8 — half a cup, where the cup measure takes over — is
+// what sends it to ⅔ cup instead. The unit an amount is STORED in is exempt: the
+// recipe's own figure in the recipe's own unit is always readable.
+const MAX_SCOOPS: Record<(typeof MEASURE_UNITS)[number], number> = {
+  cup: Infinity,
+  tbsp: 8,
+  tsp: 6,
 };
 
 // Amount parsing: integers, decimals, ASCII and unicode fractions, mixed numbers,
@@ -212,6 +226,47 @@ export function formatParsedAmount(a: ParsedAmount): string {
   return `${formatAmount(a.min)}-${formatAmount(a.max)}`;
 }
 
+const GLYPH_BY_VALUE = new Map(
+  Object.entries(UNICODE_FRACTIONS).map(([glyph, value]) => [value, glyph]),
+);
+
+// Only a size a lattice actually holds gets a glyph. A glyph on screen is the
+// claim that the number is something in a drawer, so an off-lattice decimal must
+// not borrow one — ⅚ is a real character and not a real measure. Deriving the
+// pairs from the lattice keeps the two in step: add a size and its glyph comes
+// with it, and a size the parse map cannot spell prints as a decimal.
+const MEASURE_GLYPHS: [number, string][] = [
+  ...new Set(Object.values(MEASURING_SIZES_PER_UNIT).flat()),
+]
+  .map((size): [number, string] => [size, GLYPH_BY_VALUE.get(size) ?? ""])
+  .filter(([, glyph]) => glyph !== "");
+
+/**
+ * Label a measuring size the way a recipe writes it: 2.5 → "2½", 2/3 → "⅔".
+ *
+ * The glyph is a LABEL. The amount stays the number every other reader of it
+ * operates on, and the editor seeds decimals (`formatParsedAmount`), because a
+ * text input is where someone types 0.75 and not ¾.
+ *
+ * Falls back to the decimal for a value that is not a size, so it is safe on any
+ * amount — including a range end, which is never snapped.
+ */
+export function formatMeasure(value: number): string {
+  const whole = Math.floor(value);
+  const fraction = value - whole;
+  // The fractional part of a mixed size is only approximately its own fraction:
+  // 2 + 1/3 less 2 is not 1/3 to the last bit, so the match is by nearness.
+  const glyph = MEASURE_GLYPHS.find(([size]) => Math.abs(size - fraction) < 1e-6)?.[1];
+  if (!glyph || whole < 0) return formatAmount(value);
+  return whole > 0 ? `${whole}${glyph}` : glyph;
+}
+
+/** Label both ends of a range, or the value of a single. Mirrors formatParsedAmount. */
+export function formatMeasureAmount(a: ParsedAmount): string {
+  if (a.kind === "single") return formatMeasure(a.value);
+  return `${formatMeasure(a.min)}-${formatMeasure(a.max)}`;
+}
+
 /** Apply a unit conversion to both ends of a range, or the value of a single. */
 export function convertParsedAmount(
   a: ParsedAmount,
@@ -234,46 +289,64 @@ export function roundParsedAmount(a: ParsedAmount): ParsedAmount {
 }
 
 /**
- * How far an amount may sit from a cooking fraction and still be read as it:
- * an eighth of the amount itself. Relative, because the gap between fractions
- * is a different volume in a cup than in a teaspoon.
+ * How far a reading may sit from the amount it reads and still be offered: a
+ * seventh or so of the amount itself. Relative, because the gap between sizes is
+ * a different volume in a cup than in a teaspoon.
+ *
+ * The two amounts that set it: 140 ml is 12.7% under ⅔ cup, the only cup-sized
+ * reading it has, and must pass; 3 ml is 17.9% over ½ tsp and must not, because
+ * past that the number is not conversion residue but an amount no measure in the
+ * drawer states.
  */
-const SNAP_TOLERANCE = 0.125;
+const READING_TOLERANCE = 0.15;
+
+// When two readings differ in drift by less than this they are the same reading,
+// and the larger unit keeps it. Loose because UNIT_DEFS rounds each volume
+// constant on its own: 16 tbsp is 236.5888 ml where a cup is 236.588, so ¼ cup
+// and the 4 tbsp that is the same measure come out about 1e-6 apart in drift
+// rather than equal. Two readings this close are equally accurate by any
+// standard the kitchen cares about.
+const TIE_EPSILON = 1e-4;
+
+/** A measuring size near an amount, and how far from the amount that size sits. */
+export interface MeasureReading {
+  /** The size itself, as a number — `formatMeasure` turns it into a glyph. */
+  value: number;
+  /** `|size - amount| / amount`, which is comparable across units. */
+  drift: number;
+}
 
 /**
- * Snap a CONVERTED amount onto the common cooking fractions for `unit`.
+ * Read `value` of `unit` as the nearest size a measuring set holds.
  *
  * A converted amount's decimals are conversion residue, not something a cook
  * typed: 45 ml IS 3.0433 tbsp, and no kitchen measures that. Snapping to the
- * fraction lattice — rather than to a decimal grid — is what tells residue apart
- * from a real third, because 2.3333 tbsp is itself a lattice point while
- * 3.0433's nearest point is 3. No decimal threshold can draw that line: 3.043
- * is 0.043 from 3, and 2.333 is 0.033 from 2.3, so whatever keeps the one
- * rounds away the other.
+ * size lattice — rather than to a decimal grid — is what tells residue apart
+ * from a real half, because 2.5 tbsp is itself a lattice point while 3.0433's
+ * nearest point is 3. No decimal threshold can draw that line: 3.043 is 0.043
+ * from 3, and 2.5022 is 0.0022 from 2.5, so whatever keeps the one rounds away
+ * the other.
  *
- * Beyond SNAP_TOLERANCE the amount is returned as it is, because past that it
- * is not residue — it is an amount the fractions cannot describe. 100 ml is
- * 0.4226 cup, nearer a half than anything else, and reading it as half a cup
- * would claim 18% more than the recipe says; the residue this exists to remove
- * is a hundredth of its own size, nowhere near the limit.
- *
- * Returns `value` untouched for a unit with no lattice (ml, fl oz, every
- * weight), and for a value at or below 0, which no lattice point can be near.
+ * @returns null when no size is within READING_TOLERANCE, and for a unit with no
+ * lattice (ml, fl oz, every weight) or a value at or below 0 — every case where
+ * the amount has no reading, and the caller shows the stored figure instead. A
+ * reading of drift 0 is a real answer, which is why this is not a bare number:
+ * "landed exactly on a size" and "found nothing" are opposite outcomes.
  */
-export function snapToCommonFraction(value: number, unit: string | null): number {
-  if (!unit || !Number.isFinite(value) || value <= 0) return value;
-  const fractions = COMMON_FRACTIONS_PER_UNIT[unit];
-  if (!fractions) return value;
+export function snapToMeasuringSize(value: number, unit: string | null): MeasureReading | null {
+  if (!unit || !Number.isFinite(value) || value <= 0) return null;
+  const sizes = MEASURING_SIZES_PER_UNIT[unit];
+  if (!sizes) return null;
 
   const whole = Math.floor(value);
   let best = value;
   let bestDelta = Infinity;
   // The floor and the floor plus one bracket `value` from both sides, so their
-  // wholes and fractions are every point it can be nearest to. A whole of 0
-  // offers only its fractions, because 0 is not an amount.
+  // wholes and sizes are every point it can be nearest to. A whole of 0 offers
+  // only its sizes, because 0 is not an amount.
   for (const w of [whole, whole + 1]) {
     if (w < 0) continue;
-    for (const candidate of w > 0 ? [w, ...fractions.map((f) => w + f)] : fractions) {
+    for (const candidate of w > 0 ? [w, ...sizes.map((f) => w + f)] : sizes) {
       const delta = Math.abs(candidate - value);
       if (delta < bestDelta) {
         best = candidate;
@@ -281,22 +354,70 @@ export function snapToCommonFraction(value: number, unit: string | null): number
       }
     }
   }
-  return bestDelta / value <= SNAP_TOLERANCE ? best : value;
+  const drift = bestDelta / value;
+  return drift <= READING_TOLERANCE ? { value: best, drift } : null;
 }
 
 /**
- * Snap both ends of a range, or the value of a single. Mirrors
- * convertParsedAmount, and snapping is monotone over an ascending lattice, so
- * `min <= max` survives it.
+ * Read both ends of a range, or the value of a single. An end with no reading
+ * stays the amount itself. Mirrors convertParsedAmount, and a nearer size is
+ * never a smaller one over an ascending lattice, so `min <= max` survives it.
  */
 export function snapParsedAmount(a: ParsedAmount, unit: string | null): ParsedAmount {
+  const read = (v: number) => snapToMeasuringSize(v, unit)?.value ?? v;
   return a.kind === "single"
-    ? { kind: "single", value: snapToCommonFraction(a.value, unit) }
-    : {
-        kind: "range",
-        min: snapToCommonFraction(a.min, unit),
-        max: snapToCommonFraction(a.max, unit),
-      };
+    ? { kind: "single", value: read(a.value) }
+    : { kind: "range", min: read(a.min), max: read(a.max) };
+}
+
+/**
+ * Choose the unit an amount reads best in, and the size it reads as there.
+ *
+ * The unit a recipe stores is not the unit a cook measures in. 20 ml is 1.5 tbsp
+ * — a tenth over, and the only tablespoon reading it has — but exactly 4 tsp, so
+ * every measuring unit is tried and the size sitting closest to the amount wins.
+ * A recipe that already states a measure keeps it: its own unit drifts by
+ * nothing, so a deliberate 2.7 tbsp reads as itself and 8 tsp stays 8 tsp.
+ *
+ * @param value - in `storedUnit`, which must be a volume. A weight or a length
+ * has no measuring lattice, and `convert` passes a value through unchanged
+ * across groups — 454 g asked for in teaspoons is 454 of them — so the guard is
+ * on the unit's group and not on whether a lattice happens to be missing.
+ * @returns null when no unit has a size within READING_TOLERANCE — the amount is
+ * then shown as the recipe states it.
+ */
+export function readAsMeasure(
+  value: number,
+  storedUnit: string | null,
+): { unit: string; value: number } | null {
+  if (!isVolumeUnit(storedUnit) || !Number.isFinite(value) || value <= 0) return null;
+
+  let best: { unit: string; value: number; drift: number } | null = null;
+  for (const unit of MEASURE_UNITS) {
+    const candidate =
+      unit === storedUnit
+        ? // The recipe's own figure, shown as stored, so there is nothing to
+          // drift from and no scoop count to object to.
+          { unit, value, drift: 0 }
+        : readConverted(value, storedUnit, unit);
+    // MEASURE_UNITS runs largest first and the improvement must clear
+    // TIE_EPSILON, so equal drifts leave the larger unit holding `best`.
+    if (candidate && (!best || candidate.drift < best.drift - TIE_EPSILON)) best = candidate;
+  }
+  return best && { unit: best.unit, value: best.value };
+}
+
+/** One candidate for readAsMeasure: `value` converted into `to`, read there. */
+function readConverted(
+  value: number,
+  from: string | null,
+  to: (typeof MEASURE_UNITS)[number],
+): { unit: string; value: number; drift: number } | null {
+  const reading = snapToMeasuringSize(convert(value, from, to), to);
+  // The cap applies to the size, not to the amount: what a cook counts out is
+  // the reading on screen.
+  if (!reading || reading.value > MAX_SCOOPS[to]) return null;
+  return { unit: to, value: reading.value, drift: reading.drift };
 }
 
 export interface ParsedIngredient {

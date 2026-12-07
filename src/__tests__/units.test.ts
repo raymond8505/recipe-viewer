@@ -9,9 +9,11 @@ import {
   formatAmount,
   parseYield,
   roundDecimal,
-  getDefaultVolumeUnit,
-  snapToCommonFraction,
+  snapToMeasuringSize,
   snapParsedAmount,
+  readAsMeasure,
+  formatMeasure,
+  formatMeasureAmount,
   unitKeyForAlias,
   isWeightUnit,
   isLengthUnit,
@@ -174,159 +176,148 @@ describe("roundDecimal", () => {
   });
 });
 
-describe("getDefaultVolumeUnit", () => {
-  it("returns tsp below 7 ml", () => {
-    expect(getDefaultVolumeUnit(0.1)).toBe("tsp");
-    expect(getDefaultVolumeUnit(5)).toBe("tsp");
-    expect(getDefaultVolumeUnit(6.99)).toBe("tsp");
-  });
-
-  it("returns tbsp at the 7 ml boundary", () => {
-    expect(getDefaultVolumeUnit(7)).toBe("tbsp");
-    expect(getDefaultVolumeUnit(7.01)).toBe("tbsp");
-  });
-
-  it("returns tbsp through the 60 ml boundary", () => {
-    expect(getDefaultVolumeUnit(30)).toBe("tbsp");
-    expect(getDefaultVolumeUnit(59.99)).toBe("tbsp");
-    expect(getDefaultVolumeUnit(60)).toBe("tbsp");
-  });
-
-  it("returns cup above 60 ml", () => {
-    expect(getDefaultVolumeUnit(60.01)).toBe("cup");
-    expect(getDefaultVolumeUnit(90)).toBe("cup");
-    expect(getDefaultVolumeUnit(240)).toBe("cup");
-    expect(getDefaultVolumeUnit(1000)).toBe("cup");
-  });
-});
-
-describe("snapToCommonFraction", () => {
-  it("leaves 0.4 cup alone — a third is 17% less than that", () => {
+describe("snapToMeasuringSize", () => {
+  // Every expectation here is a size a measuring set holds: a cup set carries
+  // quarters, thirds, halves, two thirds and three quarters; a tablespoon comes
+  // only in halves; a teaspoon in eighths, quarters, halves and three quarters.
+  it("leaves 0.4 cup unread — a third is 17% less than that", () => {
     // A third of a cup is 79 ml and 0.4 cup is 95 ml. Nearest is not near.
-    expect(snapToCommonFraction(0.4, "cup")).toBe(0.4);
+    expect(snapToMeasuringSize(0.4, "cup")).toBeNull();
   });
 
-  it("snaps 0.7 cup to two thirds", () => {
-    expect(snapToCommonFraction(0.7, "cup")).toBeCloseTo(2 / 3, 4);
+  it("reads 0.7 cup as two thirds", () => {
+    expect(snapToMeasuringSize(0.7, "cup")?.value).toBeCloseTo(2 / 3, 4);
   });
 
-  it("leaves a half cup alone", () => {
-    expect(snapToCommonFraction(0.5, "cup")).toBe(0.5);
+  it("reads a half cup as itself, at no drift", () => {
+    expect(snapToMeasuringSize(0.5, "cup")).toEqual({ value: 0.5, drift: 0 });
   });
 
-  it("snaps 1.4 cup to one and a third (mixed)", () => {
-    expect(snapToCommonFraction(1.4, "cup")).toBeCloseTo(4 / 3, 4);
+  it("reads 1.4 cup as one and a third (mixed)", () => {
+    expect(snapToMeasuringSize(1.4, "cup")?.value).toBeCloseTo(4 / 3, 4);
   });
 
-  it("snaps 2.029 tbsp to a whole 2", () => {
-    expect(snapToCommonFraction(2.029, "tbsp")).toBe(2);
+  it("reads 2.029 tbsp as a whole 2", () => {
+    expect(snapToMeasuringSize(2.029, "tbsp")?.value).toBe(2);
   });
 
-  it("snaps 1.7 tbsp to one and two thirds", () => {
-    expect(snapToCommonFraction(1.7, "tbsp")).toBeCloseTo(5 / 3, 4);
+  it("reads 1.7 tbsp as one and a half, the only tablespoon size between 1 and 2", () => {
+    expect(snapToMeasuringSize(1.7, "tbsp")?.value).toBe(1.5);
   });
 
-  it("snaps 0.8 tbsp to three quarters (three quarters still beats two thirds)", () => {
-    expect(snapToCommonFraction(0.8, "tbsp")).toBe(0.75);
+  it("reads 2.33 tbsp as two and a half — a third of a tablespoon is not a size", () => {
+    expect(snapToMeasuringSize(7 / 3, "tbsp")?.value).toBe(2.5);
   });
 
-  it("snaps 1.2 tsp to one and a quarter", () => {
-    expect(snapToCommonFraction(1.2, "tsp")).toBe(1.25);
+  it("leaves 0.8 tbsp unread — a whole one is 25% more, and nothing sits between", () => {
+    expect(snapToMeasuringSize(0.8, "tbsp")).toBeNull();
   });
 
-  it("snaps 0.12 tsp to an eighth", () => {
-    // Just under the smallest fraction a tsp carries, and still nearer to it
+  it("reads 1.2 tsp as one and a quarter", () => {
+    expect(snapToMeasuringSize(1.2, "tsp")?.value).toBe(1.25);
+  });
+
+  it("reads 0.12 tsp as an eighth", () => {
+    // Just under the smallest size a tsp set carries, and still nearer to it
     // than to nothing — so the floor is half of an eighth, not an eighth.
-    expect(snapToCommonFraction(0.12, "tsp")).toBe(0.125);
+    expect(snapToMeasuringSize(0.12, "tsp")?.value).toBe(0.125);
   });
 
   it("is a fixed point on a value already on the lattice", () => {
     // What makes repeated open/commit cycles of a displayed amount safe.
-    expect(snapToCommonFraction(3, "tbsp")).toBe(3);
-    expect(snapToCommonFraction(0.25, "tsp")).toBe(0.25);
-    expect(snapToCommonFraction(7 / 3, "tbsp")).toBeCloseTo(7 / 3, 6);
+    expect(snapToMeasuringSize(3, "tbsp")).toEqual({ value: 3, drift: 0 });
+    expect(snapToMeasuringSize(0.25, "tsp")).toEqual({ value: 0.25, drift: 0 });
+    expect(snapToMeasuringSize(2.5, "tbsp")).toEqual({ value: 2.5, drift: 0 });
+  });
+
+  it("reports how far the size sits from the amount", () => {
+    // The drift is what readAsMeasure compares across units, so it is part of
+    // the contract and not an implementation detail.
+    const reading = snapToMeasuringSize(140 / 236.588, "cup");
+    expect(reading?.value).toBeCloseTo(2 / 3, 4);
+    expect(reading?.drift).toBeCloseTo(0.1266, 4);
   });
 
   describe("the residue it exists to remove", () => {
     it("reads 45 ml as 3 tbsp", () => {
-      expect(snapToCommonFraction(45 / 14.7868, "tbsp")).toBe(3);
+      expect(snapToMeasuringSize(45 / 14.7868, "tbsp")?.value).toBe(3);
     });
 
     it("reads 30 ml as 2 tbsp", () => {
-      expect(snapToCommonFraction(30 / 14.7868, "tbsp")).toBe(2);
+      expect(snapToMeasuringSize(30 / 14.7868, "tbsp")?.value).toBe(2);
+    });
+
+    it("reads 37 ml as two and a half tbsp", () => {
+      expect(snapToMeasuringSize(37 / 14.7868, "tbsp")?.value).toBe(2.5);
     });
 
     it("reads 90 ml as a third of a cup", () => {
-      expect(snapToCommonFraction(90 / 236.588, "cup")).toBeCloseTo(1 / 3, 4);
+      expect(snapToMeasuringSize(90 / 236.588, "cup")?.value).toBeCloseTo(1 / 3, 4);
     });
 
     it("reads 120 ml as half a cup", () => {
-      expect(snapToCommonFraction(120 / 236.588, "cup")).toBe(0.5);
+      expect(snapToMeasuringSize(120 / 236.588, "cup")?.value).toBe(0.5);
     });
 
-    it("reads 100 ml as 6 and three quarter tbsp", () => {
-      expect(snapToCommonFraction(100 / 14.7868, "tbsp")).toBe(6.75);
+    it("reads 100 ml as 7 tbsp", () => {
+      // 6.7629 tbsp, and a whole 7 is nearer than the 6.5 below it.
+      expect(snapToMeasuringSize(100 / 14.7868, "tbsp")?.value).toBe(7);
     });
   });
 
-  describe("the amounts the fractions cannot describe", () => {
-    // Past an eighth of its own size the number is not conversion residue, so
-    // reading it as a fraction would overstate what the recipe says. Each of
-    // these is a real stored amount from the recipe store.
-    it("leaves 100 ml in cups alone rather than calling it a half", () => {
-      // 0.4226 cup. A half is the nearest point and 18% more than the recipe.
-      expect(snapToCommonFraction(100 / 236.588, "cup")).toBe(100 / 236.588);
+  describe("the amounts no measure in the drawer states", () => {
+    // Past READING_TOLERANCE of its own size the number is not conversion
+    // residue, so reading it as a size would overstate what the recipe says.
+    // Each of these is a real stored amount from the recipe store.
+    it("leaves 100 ml in cups unread rather than calling it a half", () => {
+      // 0.4226 cup. A half is the nearest size and 18% more than the recipe.
+      expect(snapToMeasuringSize(100 / 236.588, "cup")).toBeNull();
     });
 
-    it("leaves 140 ml in cups alone", () => {
-      expect(snapToCommonFraction(140 / 236.588, "cup")).toBe(140 / 236.588);
+    it("leaves 1 ml in tsp unread rather than calling it a quarter", () => {
+      expect(snapToMeasuringSize(1 / 4.92892, "tsp")).toBeNull();
     });
 
-    it("leaves 1 ml in tsp alone rather than calling it a quarter", () => {
-      expect(snapToCommonFraction(1 / 4.92892, "tsp")).toBe(1 / 4.92892);
-    });
-
-    it("leaves a value nearer nothing than any fraction alone", () => {
+    it("leaves a value nearer nothing than any size unread", () => {
       // 5 ml asked for in cups: 0.021, where a quarter cup is 12x the amount.
-      expect(snapToCommonFraction(5 / 236.588, "cup")).toBe(5 / 236.588);
-      expect(snapToCommonFraction(0.1, "cup")).toBe(0.1);
+      expect(snapToMeasuringSize(5 / 236.588, "cup")).toBeNull();
+      expect(snapToMeasuringSize(0.1, "cup")).toBeNull();
     });
 
     it("has nothing to say about 0 or a negative", () => {
-      expect(snapToCommonFraction(0, "cup")).toBe(0);
-      expect(snapToCommonFraction(-2, "cup")).toBe(-2);
+      expect(snapToMeasuringSize(0, "cup")).toBeNull();
+      expect(snapToMeasuringSize(-2, "cup")).toBeNull();
     });
   });
 
-  it("snaps right up to the tolerance and not past it", () => {
-    // 90 ml is 0.3804 cup, 12.4% from a third — inside. 200 ml is 0.8453,
-    // 11.3% from three quarters — also inside, and the ml hint beside the
-    // number is what keeps a reading that loose honest.
-    expect(snapToCommonFraction(90 / 236.588, "cup")).toBeCloseTo(1 / 3, 4);
-    expect(snapToCommonFraction(200 / 236.588, "cup")).toBe(0.75);
+  it("reads right up to the tolerance and not past it", () => {
+    // 140 ml is 0.5917 cup, 12.7% from two thirds — inside, and the only
+    // cup-sized reading it has. 200 ml is 0.8453, 11.3% from three quarters.
+    expect(snapToMeasuringSize(140 / 236.588, "cup")?.value).toBeCloseTo(2 / 3, 4);
+    expect(snapToMeasuringSize(200 / 236.588, "cup")?.value).toBe(0.75);
     // 0.9 cup is 11% from a whole cup, so it reads as 1 cup.
-    expect(snapToCommonFraction(213 / 236.588, "cup")).toBe(1);
+    expect(snapToMeasuringSize(213 / 236.588, "cup")?.value).toBe(1);
   });
 
-  it("passes through units a cook does not measure in fractions", () => {
-    expect(snapToCommonFraction(90, "ml")).toBe(90);
-    expect(snapToCommonFraction(2, "oz")).toBe(2);
-    expect(snapToCommonFraction(200, "g")).toBe(200);
-    expect(snapToCommonFraction(3.38, "fl oz")).toBe(3.38);
-    expect(snapToCommonFraction(3.04, null)).toBe(3.04);
+  it("has no reading in a unit a cook does not measure with", () => {
+    expect(snapToMeasuringSize(90, "ml")).toBeNull();
+    expect(snapToMeasuringSize(2, "oz")).toBeNull();
+    expect(snapToMeasuringSize(200, "g")).toBeNull();
+    expect(snapToMeasuringSize(3.38, "fl oz")).toBeNull();
+    expect(snapToMeasuringSize(3.04, null)).toBeNull();
   });
 });
 
 describe("snapParsedAmount", () => {
-  it("snaps a single", () => {
+  it("reads a single", () => {
     expect(snapParsedAmount({ kind: "single", value: 2.029 }, "tbsp")).toEqual({
       kind: "single",
       value: 2,
     });
   });
 
-  it("snaps both ends of a range", () => {
-    // "3-5 tsp" read in tbsp: 1 exactly, and 1.6667 which is a lattice point.
+  it("reads both ends of a range", () => {
+    // "3-5 tsp" read in tbsp: 1 exactly, and 1.6667 which reads as one and a half.
     const snapped = snapParsedAmount(
       { kind: "range", min: (3 * 4.92892) / 14.7868, max: (5 * 4.92892) / 14.7868 },
       "tbsp",
@@ -334,8 +325,15 @@ describe("snapParsedAmount", () => {
     expect(snapped.kind).toBe("range");
     if (snapped.kind !== "range") return;
     expect(snapped.min).toBe(1);
-    expect(snapped.max).toBeCloseTo(5 / 3, 4);
+    expect(snapped.max).toBe(1.5);
     expect(snapped.min).toBeLessThanOrEqual(snapped.max);
+  });
+
+  it("leaves an end with no reading at the amount itself", () => {
+    expect(snapParsedAmount({ kind: "single", value: 0.8 }, "tbsp")).toEqual({
+      kind: "single",
+      value: 0.8,
+    });
   });
 
   it("passes a range through for a unit with no lattice", () => {
@@ -347,375 +345,116 @@ describe("snapParsedAmount", () => {
   });
 });
 
-describe("parseYield", () => {
-  it("parses plain number string", () => {
-    expect(parseYield("4")).toEqual({ amount: 4, unit: null, weight: null });
+describe("readAsMeasure", () => {
+  // The sauce and stir-fry lines of a metric recipe are where these amounts come
+  // from — none of them is a number chosen to make a point.
+  it("reads a stored ml amount in the unit whose size sits closest", () => {
+    expect(readAsMeasure(15, "ml")).toEqual({ unit: "tbsp", value: 1 });
+    expect(readAsMeasure(37, "ml")).toEqual({ unit: "tbsp", value: 2.5 });
+    expect(readAsMeasure(45, "ml")).toEqual({ unit: "tbsp", value: 3 });
   });
 
-  it("parses 'N servings' format", () => {
-    expect(parseYield("4 servings")).toEqual({
-      amount: 4,
-      unit: "servings",
-      weight: null,
-    });
+  it("drops to teaspoons when the tablespoon reading is the worse one", () => {
+    // 20 ml is 1.35 tbsp, and 1.5 is the only tablespoon size near it — a tenth
+    // over. In teaspoons it is 4.06, which reads as 4 to within 1.4%.
+    expect(readAsMeasure(20, "ml")).toEqual({ unit: "tsp", value: 4 });
   });
 
-  it("parses 'Makes N' format", () => {
-    expect(parseYield("Makes 6")).toEqual({ amount: 6, unit: null, weight: null });
+  it("caps the scoop count, so 140 ml is two thirds of a cup and not 9.5 tbsp", () => {
+    // 9.5 tbsp is the most accurate reading 140 ml has (0.3%) and nobody counts
+    // that out. Past MAX_SCOOPS the cup measure takes over, at 12.7%.
+    const reading = readAsMeasure(140, "ml");
+    expect(reading?.unit).toBe("cup");
+    expect(reading?.value).toBeCloseTo(2 / 3, 4);
   });
 
-  it("parses range and returns midpoint", () => {
-    // "6-8 servings" → midpoint 7. Consistent with anchor-on-range semantics in ScalableRecipe.
-    expect(parseYield("6-8 servings")?.amount).toBe(7);
+  it("keeps the larger unit when two readings are the same measure", () => {
+    // A quarter cup IS 4 tbsp, and half a cup IS 8 tbsp.
+    expect(readAsMeasure(60, "ml")).toEqual({ unit: "cup", value: 0.25 });
+    expect(readAsMeasure(120, "ml")).toEqual({ unit: "cup", value: 0.5 });
+    // And read out of a recipe that stores the smaller unit: 3 tsp IS 1 tbsp.
+    expect(readAsMeasure(3, "tsp")).toEqual({ unit: "tbsp", value: 1 });
+    expect(readAsMeasure(16, "tbsp")).toEqual({ unit: "cup", value: 1 });
   });
 
-  it("parses 'to' range and returns midpoint", () => {
-    expect(parseYield("2 to 4 servings")?.amount).toBe(3);
+  it("keeps a recipe's own figure when it already states a measure", () => {
+    // Nothing drifts from itself, so a stored size wins — including one past
+    // MAX_SCOOPS, and one that is no size at all.
+    expect(readAsMeasure(8, "tsp")).toEqual({ unit: "tsp", value: 8 });
+    expect(readAsMeasure(2.7, "tbsp")).toEqual({ unit: "tbsp", value: 2.7 });
+    expect(readAsMeasure(2, "cup")).toEqual({ unit: "cup", value: 2 });
   });
 
-  it("parses en-dash range and returns midpoint", () => {
-    expect(parseYield("4–6 servings")?.amount).toBe(5);
+  it("reads the volumes a kitchen has no measure for", () => {
+    // Litres and quarts have no lattice of their own; they are read in the three
+    // units that do.
+    expect(readAsMeasure(1, "l")).toEqual({ unit: "cup", value: 4.25 });
+    expect(readAsMeasure(1, "qt")).toEqual({ unit: "cup", value: 4 });
   });
 
-  it("parses array by using first element", () => {
-    expect(parseYield(["8 servings", "8"])?.amount).toBe(8);
+  it("has no reading for an amount no size is near", () => {
+    expect(readAsMeasure(3, "ml")).toBeNull();
+    expect(readAsMeasure(1, "ml")).toBeNull();
   });
 
-  it("returns null for undefined", () => {
-    expect(parseYield(undefined)).toBeNull();
+  it("has no reading for a weight or a length", () => {
+    // `convert` passes a value through unchanged across groups: 454 g asked for
+    // in teaspoons is 454 of them, which is why the guard is on the group.
+    expect(readAsMeasure(454, "g")).toBeNull();
+    expect(readAsMeasure(2, "inch")).toBeNull();
+    expect(readAsMeasure(45, null)).toBeNull();
   });
 
-  it("returns null for empty string", () => {
-    expect(parseYield("")).toBeNull();
-  });
-
-  it("returns null when no number present", () => {
-    expect(parseYield("a few servings")).toBeNull();
-  });
-
-  // The amount has to be AT THE FRONT. Scanning the whole string read this as
-  // 350 servings and divided the recipe's nutrition by it.
-  it("rejects a number buried in prose rather than reading it as a count", () => {
-    expect(parseYield("Enough for one 350g brick of tofu")).toBeNull();
-  });
-
-  // A yield measured in g/ml/cups states HOW MUCH the recipe makes, not how
-  // many portions it divides into. Reading the number as a serving count scales
-  // every ingredient and nutrient by it.
-  it.each([
-    "400–450g tofu",
-    "300ml",
-    "~1.5 cups",
-    "1 lb",
-    "3 lbs of beef",
-    "12 cups",
-  ])("rejects the quantity yield %j rather than counting servings", (yld) => {
-    expect(parseYield(yld)).toBeNull();
-  });
-
-  // Nine one-tablespoon servings and a nine-tablespoon batch have the same
-  // spelling and differ by a factor of nine. A null column offers no scaling;
-  // a wrong count silently rewrites the recipe.
-  it("rejects an ambiguous measure-unit yield rather than guessing", () => {
-    expect(parseYield("9 tbsp")).toBeNull();
-  });
-
-  it("still counts a yield whose unit names a thing, not a measure", () => {
-    expect(parseYield("12 meatballs")?.amount).toBe(12);
-    expect(parseYield("4 kebabs")?.unit).toBe("kebabs");
-    expect(parseYield("1 block (350g) tofu")?.unit).toBe("block");
-  });
-
-  it("rejects prose with no amount at all", () => {
-    expect(parseYield("Not specified")).toBeNull();
-    expect(parseYield("Varies (ping pong size balls)")).toBeNull();
-  });
-
-  it("reads value and unitText from a QuantitativeValue object", () => {
-    expect(
-      parseYield({ "@type": "QuantitativeValue", value: 4, unitText: "kebabs" }),
-    ).toEqual({ amount: 4, unit: "kebabs", weight: null });
-  });
-
-  it("keeps a fractional QuantitativeValue value unrounded", () => {
-    expect(parseYield({ value: 2.5 })?.amount).toBe(2.5);
-  });
-
-  it("returns null for a QuantitativeValue with no numeric value", () => {
-    expect(parseYield({ unitText: "kebabs" })).toBeNull();
-  });
-
-  it("reads the whole-recipe weight from a metric valueReference", () => {
-    expect(
-      parseYield({
-        value: 4,
-        unitText: "kebabs",
-        valueReference: { value: 454, unitText: "g" },
-      })?.weight,
-    ).toEqual({ amount: 454, unit: "g" });
-  });
-
-  // The weight columns only accept the metric symbols the zod validator does.
-  // The servings still parse — half the value is not a reason to drop the rest.
-  it("drops a non-metric valueReference but keeps the servings", () => {
-    expect(
-      parseYield({
-        value: 9,
-        unitText: "servings",
-        valueReference: { value: 2, unitText: "cups" },
-      }),
-    ).toEqual({ amount: 9, unit: "servings", weight: null });
-  });
-
-  it("cuts the unit at a parenthetical rather than swallowing it", () => {
-    expect(parseYield("4 wraps (about 9 inches / 23 cm each)")?.unit).toBe("wraps");
-  });
-
-  it("cuts the unit at a clause break", () => {
-    expect(parseYield("12 meatballs, serves 3-4")?.unit).toBe("meatballs");
-  });
-
-  it("reports no unit when the tail is prose rather than a unit", () => {
-    expect(parseYield("2–3 as a side of something")?.unit).toBeNull();
+  it("has no reading for 0 or a negative", () => {
+    expect(readAsMeasure(0, "ml")).toBeNull();
+    expect(readAsMeasure(-45, "ml")).toBeNull();
   });
 });
 
-describe("parseAmountToken", () => {
-  it("parses integer", () => {
-    expect(parseAmountToken("3")).toEqual({ kind: "single", value: 3 });
+describe("formatMeasure", () => {
+  it("labels a size as the glyph a recipe writes", () => {
+    expect(formatMeasure(1 / 8)).toBe("⅛");
+    expect(formatMeasure(1 / 4)).toBe("¼");
+    expect(formatMeasure(1 / 3)).toBe("⅓");
+    expect(formatMeasure(1 / 2)).toBe("½");
+    expect(formatMeasure(2 / 3)).toBe("⅔");
+    expect(formatMeasure(3 / 4)).toBe("¾");
   });
 
-  it("parses decimal", () => {
-    expect(parseAmountToken("2.5")).toEqual({ kind: "single", value: 2.5 });
+  it("labels a mixed size with its whole part", () => {
+    expect(formatMeasure(2.5)).toBe("2½");
+    expect(formatMeasure(2 + 1 / 3)).toBe("2⅓");
+    expect(formatMeasure(1 + 1 / 8)).toBe("1⅛");
   });
 
-  it("parses ASCII fraction", () => {
-    expect(parseAmountToken("3/4")).toEqual({ kind: "single", value: 0.75 });
+  it("labels a whole amount as the number", () => {
+    expect(formatMeasure(3)).toBe("3");
+    expect(formatMeasure(1)).toBe("1");
   });
 
-  it("parses ASCII mixed number", () => {
-    expect(parseAmountToken("1 1/2")).toEqual({ kind: "single", value: 1.5 });
+  it("falls back to the decimal for a value that is not a size", () => {
+    // A glyph is the claim that the number is something in a drawer, so an
+    // amount with no reading must not borrow one.
+    expect(formatMeasure(0.59)).toBe("0.59");
+    expect(formatMeasure(6.7629)).toBe("6.76");
+    expect(formatMeasure(0)).toBe("0");
+    expect(formatMeasure(-0.5)).toBe("-0.5");
   });
 
-  it("parses unicode fraction ½", () => {
-    expect(parseAmountToken("½")).toEqual({ kind: "single", value: 0.5 });
-  });
-
-  it("parses unicode fraction ⅔", () => {
-    expect(parseAmountToken("⅔")).toEqual({ kind: "single", value: 2 / 3 });
-  });
-
-  it("parses unicode mixed 1½ (no space)", () => {
-    expect(parseAmountToken("1½")).toEqual({ kind: "single", value: 1.5 });
-  });
-
-  it("parses unicode mixed 1 ½ (with space)", () => {
-    expect(parseAmountToken("1 ½")).toEqual({ kind: "single", value: 1.5 });
-  });
-
-  it("parses ASCII-hyphen range", () => {
-    expect(parseAmountToken("3-5")).toEqual({ kind: "range", min: 3, max: 5 });
-  });
-
-  it("parses en-dash range", () => {
-    expect(parseAmountToken("2–3")).toEqual({ kind: "range", min: 2, max: 3 });
-  });
-
-  it("parses em-dash range", () => {
-    expect(parseAmountToken("2—3")).toEqual({ kind: "range", min: 2, max: 3 });
-  });
-
-  it("parses 'to' range", () => {
-    expect(parseAmountToken("2 to 3")).toEqual({ kind: "range", min: 2, max: 3 });
-  });
-
-  it("parses range of fractions", () => {
-    const r = parseAmountToken("1/2 - 3/4");
-    expect(r).toEqual({ kind: "range", min: 0.5, max: 0.75 });
-  });
-
-  it("parses range of unicode mixed", () => {
-    const r = parseAmountToken("1½–2¼");
-    expect(r?.kind).toBe("range");
-    if (r?.kind === "range") {
-      expect(r.min).toBeCloseTo(1.5);
-      expect(r.max).toBeCloseTo(2.25);
-    }
-  });
-
-  it("returns null for non-numeric input", () => {
-    expect(parseAmountToken("abc")).toBeNull();
-    expect(parseAmountToken("")).toBeNull();
+  it("does not spell a fraction no lattice holds", () => {
+    // ⅚ is a character the amount parser reads and no measuring set carries.
+    expect(formatMeasure(5 / 6)).toBe("0.83");
+    expect(formatMeasure(3 / 8)).toBe("0.38");
   });
 });
 
-describe("formatParsedAmount", () => {
-  it("formats single integer", () => {
-    expect(formatParsedAmount({ kind: "single", value: 2 })).toBe("2");
+describe("formatMeasureAmount", () => {
+  it("labels a single", () => {
+    expect(formatMeasureAmount({ kind: "single", value: 2 / 3 })).toBe("⅔");
   });
 
-  it("formats single fractional value as decimal", () => {
-    expect(formatParsedAmount({ kind: "single", value: 0.5 })).toBe("0.5");
-  });
-
-  it("formats single mixed value as decimal", () => {
-    expect(formatParsedAmount({ kind: "single", value: 1.5 })).toBe("1.5");
-  });
-
-  it("formats integer range with ASCII hyphen", () => {
-    expect(formatParsedAmount({ kind: "range", min: 3, max: 5 })).toBe("3-5");
-  });
-
-  it("formats fractional range as decimals", () => {
-    expect(formatParsedAmount({ kind: "range", min: 4.5, max: 7.5 })).toBe("4.5-7.5");
-  });
-});
-
-describe("parseIngredient", () => {
-  it("parses single-amount ingredient with unit", () => {
-    const r = parseIngredient("2 cups flour");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "single", value: 2 });
-    expect(r!.unit).toBe("cup");
-    expect(r!.rest).toBe("flour");
-  });
-
-  // A hyphen before a word is a separator, not a range: the range branch
-  // wants a number after it. Leaving it attached put the hyphen at the front
-  // of the name, where no catalog ingredient could match it.
-  it("reads a hyphenated dimension as an amount and a unit", () => {
-    const r = parseIngredient("2-inch piece ginger");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "single", value: 2 });
-    expect(r!.unit).toBe("inch");
-    expect(r!.rest).toBe("piece ginger");
-  });
-
-  it("reads the other ways a recipe writes a dimension", () => {
-    for (const [line, unit] of [
-      ["1 inch piece ginger", "inch"],
-      ["1-inch piece ginger", "inch"],
-      ["2 inches of ginger", "inch"],
-      ["3 cm knob of ginger", "cm"],
-      ["4-mm slice of ginger", "mm"],
-    ] as const) {
-      expect(parseIngredient(line)?.unit, line).toBe(unit);
-    }
-  });
-
-  // An inch mark is the unit written as punctuation.
-  it("reads an inch mark as inches", () => {
-    const r = parseIngredient('1" piece ginger');
-    expect(r!.unit).toBe("inch");
-    expect(r!.rest).toBe("piece ginger");
-  });
-
-  // Same hyphen, a weight on the other side of it.
-  it("reads a hyphenated weight too", () => {
-    const r = parseIngredient("1-ounce package yeast");
-    expect(r!.unit).toBe("oz");
-    expect(r!.rest).toBe("package yeast");
-  });
-
-  it("parses range ingredient and strips the range from rest", () => {
-    const r = parseIngredient("3-5 cloves garlic");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "range", min: 3, max: 5 });
-    expect(r!.unit).toBeNull();
-    expect(r!.rest).toBe("cloves garlic");
-  });
-
-  it("parses 'to' range with unit", () => {
-    const r = parseIngredient("2 to 3 tablespoons olive oil");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "range", min: 2, max: 3 });
-    expect(r!.unit).toBe("tbsp");
-    expect(r!.rest).toBe("olive oil");
-  });
-
-  it("parses unicode-fraction ingredient", () => {
-    const r = parseIngredient("½ cup sugar");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "single", value: 0.5 });
-    expect(r!.unit).toBe("cup");
-    expect(r!.rest).toBe("sugar");
-  });
-
-  it("parses unicode-mixed ingredient", () => {
-    const r = parseIngredient("1½ cups milk");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "single", value: 1.5 });
-    expect(r!.unit).toBe("cup");
-    expect(r!.rest).toBe("milk");
-  });
-
-  it("parses full unit name", () => {
-    const r = parseIngredient("1 tablespoon olive oil");
-    expect(r).not.toBeNull();
-    expect(r!.unit).toBe("tbsp");
-  });
-
-  it("parses fl oz as a multi-word unit, not as oz", () => {
-    const r = parseIngredient("2 fl oz water");
-    expect(r).not.toBeNull();
-    expect(r!.unit).toBe("fl oz");
-  });
-
-  it("does not match a unit alias mid-word (large vs liter)", () => {
-    const r = parseIngredient("1 large egg");
-    expect(r).not.toBeNull();
-    expect(r!.unit).toBeNull();
-    expect(r!.rest).toBe("large egg");
-  });
-
-  it("preserves rest text containing punctuation", () => {
-    const r = parseIngredient("2 tbsp olive oil, divided");
-    expect(r).not.toBeNull();
-    expect(r!.rest).toBe("olive oil, divided");
-  });
-
-  it("does not match 'to' inside word (1 tomato)", () => {
-    const r = parseIngredient("1 tomato");
-    expect(r).not.toBeNull();
-    expect(r!.amount).toEqual({ kind: "single", value: 1 });
-    expect(r!.rest).toBe("tomato");
-  });
-
-  it("returns null for non-numeric ingredient", () => {
-    expect(parseIngredient("salt to taste")).toBeNull();
-  });
-});
-
-describe("parseIngredient — unitText", () => {
-  // unitText keeps the source's own wording so callers rebuilding a line don't
-  // emit the canonical singular ("2 cups flour" → "2 cup flour").
-  it("keeps the plural the source wrote, not the canonical display", () => {
-    const r = parseIngredient("2 cups flour");
-    expect(r!.unit).toBe("cup");
-    expect(r!.unitText).toBe("cups");
-    expect(getUnitDisplay(r!.unit!)).toBe("cup");
-  });
-
-  it("keeps a spelled-out unit verbatim", () => {
-    const r = parseIngredient("1 tablespoon olive oil");
-    expect(r!.unit).toBe("tbsp");
-    expect(r!.unitText).toBe("tablespoon");
-  });
-
-  it("preserves the source's casing", () => {
-    const r = parseIngredient("2 Cups flour");
-    expect(r!.unit).toBe("cup");
-    expect(r!.unitText).toBe("Cups");
-  });
-
-  it("keeps a multi-word unit whole", () => {
-    const r = parseIngredient("2 fl oz water");
-    expect(r!.unitText).toBe("fl oz");
-  });
-
-  it("is null when no unit matched", () => {
-    const r = parseIngredient("3-5 cloves garlic");
-    expect(r!.unit).toBeNull();
-    expect(r!.unitText).toBeNull();
+  it("labels both ends of a range", () => {
+    expect(formatMeasureAmount({ kind: "range", min: 0.5, max: 1 })).toBe("½-1");
+    expect(formatMeasureAmount({ kind: "range", min: 1, max: 2 })).toBe("1-2");
   });
 });

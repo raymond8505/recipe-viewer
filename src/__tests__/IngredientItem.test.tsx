@@ -30,10 +30,11 @@ describe("IngredientItem — rendering", () => {
     expect(screen.getByText("3")).toBeTruthy();
   });
 
-  it("shows fractional amounts as 1-decimal values", () => {
-    // 1/2 cup = 118.3 ml > 60 → threshold default is cups; renders as "0.5"
+  it("labels a fractional amount with the glyph a recipe writes", () => {
+    // Half a cup is a size the drawer holds, so the line says so.
     const { container } = render(<IngredientItem ingredient={makeIngredient("1/2 cup milk")} />);
-    expect(container.textContent).toContain("0.5");
+    expect(container.textContent).toContain("½");
+    expect(container.textContent).not.toContain("0.5");
   });
 
   it("includes all volume units as options", () => {
@@ -76,19 +77,20 @@ describe("IngredientItem — rendering", () => {
   });
 });
 
-describe("IngredientItem — threshold-default unit and snapping", () => {
-  it("promotes 90 ml to cup and reads it as a third", () => {
-    // 90 ml > 60 ml → threshold default is cup. 90 ml is 0.3804 cup, whose
-    // nearest cooking fraction is a third.
+describe("IngredientItem — reading an amount as a measure", () => {
+  it("reads 90 ml as 6 tbsp rather than the third of a cup it also rounds to", () => {
+    // 90 ml is 6.09 tbsp and 0.3804 cup. Six tablespoons is 1.4% under the
+    // recipe; a third of a cup is 12.4% under it, so the smaller unit wins.
     const { container } = render(
       <IngredientItem ingredient={makeIngredient("90 ml distilled white vinegar")} />,
     );
-    expect(container.textContent).toContain("0.33");
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    expect(select.value).toBe("cup");
+    expect(select.value).toBe("tbsp");
+    expect(container.textContent).toContain("6");
+    expect(container.textContent).not.toContain("6.09");
   });
 
-  it("promotes 30 ml to tbsp and reads it as a whole 2", () => {
+  it("reads 30 ml as a whole 2 tbsp", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("30 ml vinegar")} />);
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
     expect(select.value).toBe("tbsp");
@@ -109,11 +111,11 @@ describe("IngredientItem — threshold-default unit and snapping", () => {
 
   it("reads 120 ml as half a cup", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("120 ml water")} />);
-    expect(container.textContent).toContain("0.5");
+    expect(container.textContent).toContain("½");
     expect(container.textContent).not.toContain("0.51");
   });
 
-  it("uses tsp for small volumes (< 7 ml)", () => {
+  it("reads a small volume in teaspoons", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("5 ml extract")} />);
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
     expect(select.value).toBe("tsp");
@@ -123,12 +125,12 @@ describe("IngredientItem — threshold-default unit and snapping", () => {
   });
 
   it("leaves an amount shown in its stored unit alone", () => {
-    // No conversion happened, so there is no residue to remove and the digits
-    // are the recipe's own. 2 dp is what keeps the quarter a quarter.
+    // No conversion happened, so there is no residue to remove and the amount
+    // is the recipe's own. A quarter teaspoon is a size, so it is labelled one.
     const { container } = render(
       <IngredientItem ingredient={makeIngredient("¼ tsp everything bagel seasoning")} />,
     );
-    expect(container.textContent).toContain("0.25");
+    expect(container.textContent).toContain("¼");
     expect(container.textContent).not.toContain("0.3");
   });
 
@@ -145,8 +147,8 @@ describe("IngredientItem — threshold-default unit and snapping", () => {
   });
 
   it("reveals the exact stored amount when the stored unit is picked", () => {
-    // The escape hatch that makes snapping safe to do without a tolerance:
-    // 90 ml reads as a third of a cup by default, and asking for ml gives 90.
+    // The escape hatch that makes a reading safe to offer at all: 90 ml reads
+    // as 6 tbsp by default, and asking for ml gives back the 90.
     const { container } = render(<IngredientItem ingredient={makeIngredient("90 ml vinegar")} />);
     const select = screen.getByRole("combobox", { name: "unit" });
     fireEvent.change(select, { target: { value: "ml" } });
@@ -156,12 +158,13 @@ describe("IngredientItem — threshold-default unit and snapping", () => {
 
   it("snaps both ends of a range the user converts", () => {
     // Ranges keep their source unit by default, so a converted range only
-    // arises from the dropdown. 3 tsp is 1 tbsp exactly; 5 tsp is 1.6667.
+    // arises from the dropdown. 3 tsp is 1 tbsp exactly; 5 tsp is 1.6667, and
+    // halves are the only sizes a tablespoon comes in.
     const { container } = render(<IngredientItem ingredient={makeIngredient("3-5 tsp salt")} />);
     fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
       target: { value: "tbsp" },
     });
-    expect(container.textContent).toContain("1-1.67");
+    expect(container.textContent).toContain("1-1½");
   });
 
   it("keeps a range in its source unit", () => {
@@ -199,12 +202,35 @@ describe("IngredientItem — threshold-default unit and snapping", () => {
     expect(container.textContent).not.toContain("(90 ml)");
   });
 
-  it("leaves an amount the fractions cannot describe unsnapped, with its figure", () => {
-    // 100 ml is 0.4226 cup. A half is the nearest fraction and 18% more than
-    // the recipe says, so the reading stays as it is.
+  it("reads 100 ml as 7 tbsp, where the nearest cup size is 18% out", () => {
+    // 6.76 tbsp, nearer a whole 7 than the 6.5 below it: 3.5% over the recipe,
+    // against the 18% a half cup would claim.
     const { container } = render(<IngredientItem ingredient={makeIngredient("100 ml stock")} />);
-    expect(container.textContent).toContain("0.42");
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("tbsp");
+    expect(container.textContent).toContain("7");
     expect(container.textContent).toContain("(100 ml)");
+  });
+
+  it("shows an amount no measure is near as the recipe states it", () => {
+    // 3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer —
+    // is 18% less than that. With no reading to offer the line keeps the
+    // recipe's own unit, and there is no second figure to print beside it.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("3 ml vanilla")} />);
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("ml");
+    expect(container.textContent).toContain("3");
+    expect(container.textContent).not.toContain("(");
+  });
+
+  it("labels the reading with a glyph and seeds the editor with its decimal", () => {
+    // The two halves of one rule: ⅔ is what a cook reads, 0.67 is what a text
+    // input is for. 140 ml is 0.5917 cup, which reads as two thirds.
+    render(<IngredientItem ingredient={makeIngredient("140 ml water")} onAnchor={vi.fn()} />);
+    const amount = screen.getByRole("button", { name: /edit amount/i });
+    expect(amount.textContent).toBe("⅔");
+    fireEvent.click(amount);
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("0.67");
   });
 
   it("never renders an approximation hint", () => {
@@ -241,10 +267,10 @@ describe("IngredientItem — scaling", () => {
     expect(container.textContent).toContain("1");
   });
 
-  it("shows scaled fractional amount as 1-decimal value", () => {
-    // 1 cup × 0.5 = 0.5 cup = 118.3 ml → threshold cups → "0.5"
+  it("labels a scaled fractional amount with its glyph", () => {
+    // 1 cup × 0.5 = half a cup, which is a size and so reads as one.
     const { container } = render(<IngredientItem ingredient={makeIngredient("1 cup milk", 0.5)} />);
-    expect(container.textContent).toContain("0.5");
+    expect(container.textContent).toContain("½");
   });
 
   it("scales both ends of a range", () => {

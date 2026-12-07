@@ -2,15 +2,16 @@
 
 import { useState, useRef } from "react";
 import type { ScaledIngredient } from "@/lib/ScalableRecipe";
+import type { ParsedAmount } from "@/lib/units";
 import {
   convert,
   getUnitGroup,
   getUnitDisplay,
   formatParsedAmount,
+  formatMeasureAmount,
   parseAmountToken,
   convertParsedAmount,
-  isVolumeUnit,
-  getDefaultVolumeUnit,
+  readAsMeasure,
   snapParsedAmount,
 } from "@/lib/units";
 
@@ -27,7 +28,7 @@ interface IngredientItemProps {
 
 export default function IngredientItem({ ingredient, onAnchor }: IngredientItemProps) {
   const { parsed, scaledAmount, unit, rest, original } = ingredient;
-  // null = use the threshold-default unit. Non-null = user explicitly picked, sticky.
+  // null = read the amount as a measure. Non-null = user explicitly picked, sticky.
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
@@ -46,53 +47,57 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
     return <>{original}</>;
   }
 
-  // Threshold-default unit for volumes is driven by the scaled ml value, but
-  // only for single amounts. A range like "1-2 tsp" has a midpoint that can
-  // straddle a threshold boundary (1.5 tsp ≈ 7.4 ml falls in the tbsp bucket),
-  // promoting it to "0.3-0.7 tbsp" — worse UX than keeping "1-2 tsp". Ranges
-  // therefore keep their source unit and the user can still override via the
-  // dropdown.
-  const thresholdUnit =
-    isVolumeUnit(unit) && scaledAmount.kind === "single"
-      ? getDefaultVolumeUnit(convert(scaledAmount.value, unit, "ml"))
-      : unit;
-
-  const displayUnit = selectedUnit ?? thresholdUnit;
+  // The unit the amount reads best in, which is rarely the unit it is stored in:
+  // readAsMeasure picks it and carries the measuring size the amount reads as.
+  // A range keeps its source unit, because its midpoint can straddle a unit
+  // boundary (1.5 tsp ≈ 7.4 ml) and "0.3-0.7 tbsp" reads worse than the
+  // "1-2 tsp" it came from. A pick from the dropdown overrides the choice and is
+  // sticky, so anyone can ask for a unit the amount reads badly in.
+  const reading =
+    selectedUnit === null && scaledAmount.kind === "single"
+      ? readAsMeasure(scaledAmount.value, unit)
+      : null;
+  const displayUnit = selectedUnit ?? reading?.unit ?? unit;
 
   // Convert from the unrounded scaled value: rounding before the conversion
   // would feed it the ¼ → 0.3 precision loss, and every reading downstream
   // inherits it. Rounding is the last thing that happens to an amount.
   const convertedAmount = convertParsedAmount(scaledAmount, unit, displayUnit);
-  // Snap ONLY across a unit change, where the decimals are residue of the
-  // conversion and not an amount anyone wrote: 45 ml is 3.0433 tbsp, which reads
-  // as 3. Shown in the unit it is stored in, an amount keeps its own digits — so
-  // a deliberate 2.7 tbsp stays 2.7, and picking the stored unit from the
-  // dropdown always reveals the exact stored amount.
-  const displayAmount =
-    displayUnit === unit
+  // What the line shows, in the order the cases are decided:
+  //   - a reading: the size it chose, in the unit it chose it in.
+  //   - the stored unit, asked for from the dropdown: the stored figure digit
+  //     for digit, which is how anyone checks what the recipe actually says, and
+  //     what keeps a deliberate 2.7 tbsp at 2.7.
+  //   - any other unit from the dropdown: the conversion read onto that unit's
+  //     sizes, since its decimals are residue rather than an amount someone
+  //     wrote — 45 ml is 3.0433 tbsp, which reads as 3.
+  const displayAmount: ParsedAmount = reading
+    ? { kind: "single", value: reading.value }
+    : displayUnit === unit
       ? convertedAmount
       : snapParsedAmount(convertedAmount, displayUnit);
-  const displayString = formatParsedAmount(displayAmount);
+  const displayString = formatMeasureAmount(displayAmount);
   // The amount exactly as the recipe stores it, shown wherever the number beside
-  // it is a conversion. A converted reading is snapped to the nearest cooking
-  // fraction and may sit up to an eighth away: legible, but a measure of its own
-  // rather than the recipe's figure, which therefore stays on the line too.
+  // it is a reading. A reading is the nearest size a measuring set holds and may
+  // sit a seventh away: scoopable, but a measure of its own rather than the
+  // recipe's figure, which therefore stays on the line too.
   const exactLabel =
     !unit || displayUnit === unit
       ? null
-      : `${formatParsedAmount(scaledAmount)} ${getUnitDisplay(unit)}`;
+      : `${formatMeasureAmount(scaledAmount)} ${getUnitDisplay(unit)}`;
   const unitGroup = getUnitGroup(unit);
 
   function startEdit() {
+    // Seeded with the decimal and never the glyph: a text input is where someone
+    // types 0.75, and the number is what everything downstream operates on.
+    //
     // For ranges, pre-fill with the midpoint as a single value — commitEdit
     // rejects range input, so showing "6-10" would silently no-op on Enter.
-    const initial =
+    const initial = formatParsedAmount(
       displayAmount.kind === "range"
-        ? formatParsedAmount({
-            kind: "single",
-            value: (displayAmount.min + displayAmount.max) / 2,
-          })
-        : displayString;
+        ? { kind: "single", value: (displayAmount.min + displayAmount.max) / 2 }
+        : displayAmount,
+    );
     editBaseline.current = initial;
     editCancelled.current = false;
     setEditValue(initial);
