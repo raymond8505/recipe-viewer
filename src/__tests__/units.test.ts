@@ -201,8 +201,9 @@ describe("getDefaultVolumeUnit", () => {
 });
 
 describe("snapToCommonFraction", () => {
-  it("snaps 0.4 cup to a third", () => {
-    expect(snapToCommonFraction(0.4, "cup")).toBeCloseTo(1 / 3, 4);
+  it("leaves 0.4 cup alone — a third is 17% less than that", () => {
+    // A third of a cup is 79 ml and 0.4 cup is 95 ml. Nearest is not near.
+    expect(snapToCommonFraction(0.4, "cup")).toBe(0.4);
   });
 
   it("snaps 0.7 cup to two thirds", () => {
@@ -268,20 +269,43 @@ describe("snapToCommonFraction", () => {
     });
   });
 
-  it("answers the nearest measure even when that misreports the amount", () => {
-    // Deliberate: there is no tolerance, so 0.9 cup is reported as the 1 cup it
-    // is closest to. Snapping always names something measurable, and accepts
-    // being wrong by up to half the gap between two fractions to do it. A
-    // tolerance would belong here if this ever matters more than legibility.
-    expect(snapToCommonFraction(213 / 236.588, "cup")).toBe(1);
+  describe("the amounts the fractions cannot describe", () => {
+    // Past an eighth of its own size the number is not conversion residue, so
+    // reading it as a fraction would overstate what the recipe says. Each of
+    // these is a real stored amount from the recipe store.
+    it("leaves 100 ml in cups alone rather than calling it a half", () => {
+      // 0.4226 cup. A half is the nearest point and 18% more than the recipe.
+      expect(snapToCommonFraction(100 / 236.588, "cup")).toBe(100 / 236.588);
+    });
+
+    it("leaves 140 ml in cups alone", () => {
+      expect(snapToCommonFraction(140 / 236.588, "cup")).toBe(140 / 236.588);
+    });
+
+    it("leaves 1 ml in tsp alone rather than calling it a quarter", () => {
+      expect(snapToCommonFraction(1 / 4.92892, "tsp")).toBe(1 / 4.92892);
+    });
+
+    it("leaves a value nearer nothing than any fraction alone", () => {
+      // 5 ml asked for in cups: 0.021, where a quarter cup is 12x the amount.
+      expect(snapToCommonFraction(5 / 236.588, "cup")).toBe(5 / 236.588);
+      expect(snapToCommonFraction(0.1, "cup")).toBe(0.1);
+    });
+
+    it("has nothing to say about 0 or a negative", () => {
+      expect(snapToCommonFraction(0, "cup")).toBe(0);
+      expect(snapToCommonFraction(-2, "cup")).toBe(-2);
+    });
   });
 
-  it("leaves a value nearer nothing than the smallest fraction alone", () => {
-    // 5 ml asked for in cups. 0 is on the lattice but is not an amount, so
-    // there is nothing here to snap to and the reading stays honest.
-    expect(snapToCommonFraction(5 / 236.588, "cup")).toBeCloseTo(0.0211, 4);
-    expect(snapToCommonFraction(0.1, "cup")).toBe(0.1);
-    expect(snapToCommonFraction(0, "cup")).toBe(0);
+  it("snaps right up to the tolerance and not past it", () => {
+    // 90 ml is 0.3804 cup, 12.4% from a third — inside. 200 ml is 0.8453,
+    // 11.3% from three quarters — also inside, and the ml hint beside the
+    // number is what keeps a reading that loose honest.
+    expect(snapToCommonFraction(90 / 236.588, "cup")).toBeCloseTo(1 / 3, 4);
+    expect(snapToCommonFraction(200 / 236.588, "cup")).toBe(0.75);
+    // 0.9 cup is 11% from a whole cup, so it reads as 1 cup.
+    expect(snapToCommonFraction(213 / 236.588, "cup")).toBe(1);
   });
 
   it("passes through units a cook does not measure in fractions", () => {

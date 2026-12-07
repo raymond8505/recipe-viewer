@@ -234,6 +234,13 @@ export function roundParsedAmount(a: ParsedAmount): ParsedAmount {
 }
 
 /**
+ * How far an amount may sit from a cooking fraction and still be read as it:
+ * an eighth of the amount itself. Relative, because the gap between fractions
+ * is a different volume in a cup than in a teaspoon.
+ */
+const SNAP_TOLERANCE = 0.125;
+
+/**
  * Snap a CONVERTED amount onto the common cooking fractions for `unit`.
  *
  * A converted amount's decimals are conversion residue, not something a cook
@@ -244,21 +251,19 @@ export function roundParsedAmount(a: ParsedAmount): ParsedAmount {
  * is 0.043 from 3, and 2.333 is 0.033 from 2.3, so whatever keeps the one
  * rounds away the other.
  *
- * There is deliberately NO tolerance — the nearest point always wins, so an
- * amount genuinely off the lattice is reported as the measure it is closest to
- * (213 ml shown as cup reads 1 cup, really 0.9). That is the chosen trade: every
- * converted amount names something measurable.
+ * Beyond SNAP_TOLERANCE the amount is returned as it is, because past that it
+ * is not residue — it is an amount the fractions cannot describe. 100 ml is
+ * 0.4226 cup, nearer a half than anything else, and reading it as half a cup
+ * would claim 18% more than the recipe says; the residue this exists to remove
+ * is a hundredth of its own size, nowhere near the limit.
  *
- * Returns `value` untouched for a unit with no lattice (ml, fl oz, every weight)
- * and for a value nearer 0 than to the smallest fraction. 0 is a point of the
- * lattice but not an amount a recipe can state, so there is nothing below half
- * of `fractions[0]` to snap to: picking cup on a 5 ml line asks for 0.021 cup,
- * and answering a quarter cup would be a 12x misreading rather than a rounding.
+ * Returns `value` untouched for a unit with no lattice (ml, fl oz, every
+ * weight), and for a value at or below 0, which no lattice point can be near.
  */
 export function snapToCommonFraction(value: number, unit: string | null): number {
-  if (!unit || !Number.isFinite(value)) return value;
+  if (!unit || !Number.isFinite(value) || value <= 0) return value;
   const fractions = COMMON_FRACTIONS_PER_UNIT[unit];
-  if (!fractions || value < fractions[0] / 2) return value;
+  if (!fractions) return value;
 
   const whole = Math.floor(value);
   let best = value;
@@ -276,7 +281,7 @@ export function snapToCommonFraction(value: number, unit: string | null): number
       }
     }
   }
-  return best;
+  return bestDelta / value <= SNAP_TOLERANCE ? best : value;
 }
 
 /**

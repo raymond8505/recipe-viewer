@@ -169,6 +169,44 @@ describe("IngredientItem — threshold-default unit and snapping", () => {
     expect(container.textContent).toContain("1-2");
   });
 
+  it("shows the stored amount beside a converted reading", () => {
+    // What makes a snapped reading safe: the figure it stands for is on the
+    // line. 45 ml reads as 3 tbsp, and the 45 ml is still there to be seen.
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("45 ml olive oil")} />,
+    );
+    expect(container.textContent).toContain("(45 ml)");
+  });
+
+  it("shows the stored amount scaled, not the recipe's original", () => {
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("45 ml olive oil", 2)} />,
+    );
+    expect(container.textContent).toContain("(90 ml)");
+  });
+
+  it("omits the stored amount when it is already the number on display", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("2 cups flour")} />);
+    expect(container.textContent).not.toContain("(");
+  });
+
+  it("drops the stored amount once the stored unit is picked", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("90 ml vinegar")} />);
+    expect(container.textContent).toContain("(90 ml)");
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
+      target: { value: "ml" },
+    });
+    expect(container.textContent).not.toContain("(90 ml)");
+  });
+
+  it("leaves an amount the fractions cannot describe unsnapped, with its figure", () => {
+    // 100 ml is 0.4226 cup. A half is the nearest fraction and 18% more than
+    // the recipe says, so the reading stays as it is.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("100 ml stock")} />);
+    expect(container.textContent).toContain("0.42");
+    expect(container.textContent).toContain("(100 ml)");
+  });
+
   it("never renders an approximation hint", () => {
     // The displayed number is itself the nearest cooking fraction, so there is
     // nothing for a glyph beside it to add.

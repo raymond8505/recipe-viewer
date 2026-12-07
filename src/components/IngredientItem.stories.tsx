@@ -63,9 +63,21 @@ export const UnicodeFraction: Story = {
 };
 
 // Stored in ml, displayed in the threshold unit: 45 ml is 3.0433 tbsp, read as
-// the 3 tbsp a kitchen can actually measure.
+// the 3 tbsp a kitchen can measure, with the stored figure kept beside it.
 export const SnappedConversion: Story = {
   args: { ingredient: scaled("45 ml olive oil") },
+};
+
+export const UnsnappableConversion: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "100 ml is 0.4226 cup. The nearest cooking fraction is a half, which would claim 18% more than the recipe says, so the reading is left as it is — a fraction is only used where it is within an eighth of the real amount.",
+      },
+    },
+  },
+  args: { ingredient: scaled("100 ml chicken stock") },
 };
 
 export const StoredUnitRevealsExactAmount: Story = {
@@ -73,7 +85,7 @@ export const StoredUnitRevealsExactAmount: Story = {
     docs: {
       description: {
         story:
-          "Only a converted amount is read onto the nearest cooking fraction. Choosing the unit the recipe stored — ml here — shows the amount exactly, which is the escape hatch for a line the fractions cannot describe.",
+          "Only a converted amount is read onto the nearest cooking fraction. Choosing the unit the recipe stored — ml here — makes the amount the headline figure, and the parenthetical drops away because the number is now exact.",
       },
     },
   },

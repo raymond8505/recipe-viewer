@@ -73,6 +73,14 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
       ? convertedAmount
       : snapParsedAmount(convertedAmount, displayUnit);
   const displayString = formatParsedAmount(displayAmount);
+  // The amount exactly as the recipe stores it, shown wherever the number beside
+  // it is a conversion. A converted reading is snapped to the nearest cooking
+  // fraction and may sit up to an eighth away: legible, but a measure of its own
+  // rather than the recipe's figure, which therefore stays on the line too.
+  const exactLabel =
+    !unit || displayUnit === unit
+      ? null
+      : `${formatParsedAmount(scaledAmount)} ${getUnitDisplay(unit)}`;
   const unitGroup = getUnitGroup(unit);
 
   function startEdit() {
@@ -179,6 +187,9 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
             ))}
           </select>
         </>
+      )}
+      {exactLabel && (
+        <span className="ml-1 text-sm text-muted-foreground">({exactLabel})</span>
       )}
       {rest ? ` ${rest}` : ""}
     </>
