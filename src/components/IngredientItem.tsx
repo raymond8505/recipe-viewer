@@ -11,8 +11,7 @@ import {
   convertParsedAmount,
   isVolumeUnit,
   getDefaultVolumeUnit,
-  closestCommonFraction,
-  roundDecimal,
+  snapParsedAmount,
 } from "@/lib/units";
 
 interface IngredientItemProps {
@@ -60,34 +59,30 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
 
   const displayUnit = selectedUnit ?? thresholdUnit;
 
-  // formatAmount rounds to 2 dp, so format the unrounded converted amount
-  // directly — pre-rounding here would re-introduce the ¼ → 0.3 precision loss.
+  // Convert from the unrounded scaled value: rounding before the conversion
+  // would feed it the ¼ → 0.3 precision loss, and every reading downstream
+  // inherits it. Rounding is the last thing that happens to an amount.
   const convertedAmount = convertParsedAmount(scaledAmount, unit, displayUnit);
-  const displayString = formatParsedAmount(convertedAmount);
+  // Snap ONLY across a unit change, where the decimals are residue of the
+  // conversion and not an amount anyone wrote: 45 ml is 3.0433 tbsp, which reads
+  // as 3. Shown in the unit it is stored in, an amount keeps its own digits — so
+  // a deliberate 2.7 tbsp stays 2.7, and picking the stored unit from the
+  // dropdown always reveals the exact stored amount.
+  const displayAmount =
+    displayUnit === unit
+      ? convertedAmount
+      : snapParsedAmount(convertedAmount, displayUnit);
+  const displayString = formatParsedAmount(displayAmount);
   const unitGroup = getUnitGroup(unit);
-
-  // Hint = closest common fraction in the threshold unit. Single-amount, volume only.
-  // Suppressed when display unit == threshold unit and the rounded values agree.
-  let hintLabel: string | null = null;
-  if (scaledAmount.kind === "single" && isVolumeUnit(unit) && thresholdUnit) {
-    const valueInHintUnit = convert(scaledAmount.value, unit, thresholdUnit);
-    const hint = closestCommonFraction(valueInHintUnit, thresholdUnit);
-    if (hint) {
-      const redundant =
-        displayUnit === thresholdUnit &&
-        roundDecimal(valueInHintUnit) === roundDecimal(hint.value);
-      if (!redundant) hintLabel = hint.label;
-    }
-  }
 
   function startEdit() {
     // For ranges, pre-fill with the midpoint as a single value — commitEdit
     // rejects range input, so showing "6-10" would silently no-op on Enter.
     const initial =
-      convertedAmount.kind === "range"
+      displayAmount.kind === "range"
         ? formatParsedAmount({
             kind: "single",
-            value: (convertedAmount.min + convertedAmount.max) / 2,
+            value: (displayAmount.min + displayAmount.max) / 2,
           })
         : displayString;
     editBaseline.current = initial;
@@ -111,7 +106,7 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
     // not move. An already-collapsed range arrives here as a single, and a
     // conversion preserves the kind, so the displayed amount answers this.
     if (
-      convertedAmount.kind === "single" &&
+      displayAmount.kind === "single" &&
       editValue.trim() === editBaseline.current.trim()
     ) {
       return;
@@ -184,11 +179,6 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
             ))}
           </select>
         </>
-      )}
-      {hintLabel && (
-        <span className="ml-1 text-sm text-gray-400" aria-label={`approximately ${hintLabel}`}>
-          (≈ {hintLabel})
-        </span>
       )}
       {rest ? ` ${rest}` : ""}
     </>

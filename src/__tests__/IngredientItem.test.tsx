@@ -76,29 +76,55 @@ describe("IngredientItem — rendering", () => {
   });
 });
 
-describe("IngredientItem — threshold-default unit and hint", () => {
-  it("promotes 90 ml to cup by default (90 > 60 → cup; cup → 0.38)", () => {
-    // 90 ml > 60 ml → threshold default is cup. 90 ml = 0.38 cup → "0.38".
-    // The closest common cup fraction is ⅓ → hint shows.
+describe("IngredientItem — threshold-default unit and snapping", () => {
+  it("promotes 90 ml to cup and reads it as a third", () => {
+    // 90 ml > 60 ml → threshold default is cup. 90 ml is 0.3804 cup, whose
+    // nearest cooking fraction is a third.
     const { container } = render(
       <IngredientItem ingredient={makeIngredient("90 ml distilled white vinegar")} />,
     );
-    expect(container.textContent).toContain("0.38");
+    expect(container.textContent).toContain("0.33");
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
     expect(select.value).toBe("cup");
-    expect(container.textContent).toContain("⅓");
   });
 
-  it("promotes 30 ml to tbsp by default (7 ≤ 30 ≤ 60 → tbsp)", () => {
+  it("promotes 30 ml to tbsp and reads it as a whole 2", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("30 ml vinegar")} />);
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
     expect(select.value).toBe("tbsp");
-    // 30 ml = 2.03 tbsp → "2.03"; hint "2 tbsp" → suppressed (redundant)
-    expect(container.textContent).toContain("2.03");
+    // 30 ml is 2.0288 tbsp — the residue is not an amount anyone measures.
+    expect(container.textContent).toContain("2");
+    expect(container.textContent).not.toContain("2.03");
   });
 
-  it("renders a quarter teaspoon as 0.25, not 0.3", () => {
-    // ¼ tsp = 0.25; 2-dp formatting keeps the quarter instead of rounding to 0.3.
+  it("reads 45 ml as 3 tbsp", () => {
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("45 ml olive oil")} />,
+    );
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("tbsp");
+    expect(container.textContent).not.toContain("3.04");
+    expect(container.textContent).toContain("3");
+  });
+
+  it("reads 120 ml as half a cup", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("120 ml water")} />);
+    expect(container.textContent).toContain("0.5");
+    expect(container.textContent).not.toContain("0.51");
+  });
+
+  it("uses tsp for small volumes (< 7 ml)", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("5 ml extract")} />);
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("tsp");
+    // 5 ml is 1.0144 tsp.
+    expect(container.textContent).toContain("1");
+    expect(container.textContent).not.toContain("1.01");
+  });
+
+  it("leaves an amount shown in its stored unit alone", () => {
+    // No conversion happened, so there is no residue to remove and the digits
+    // are the recipe's own. 2 dp is what keeps the quarter a quarter.
     const { container } = render(
       <IngredientItem ingredient={makeIngredient("¼ tsp everything bagel seasoning")} />,
     );
@@ -106,9 +132,7 @@ describe("IngredientItem — threshold-default unit and hint", () => {
     expect(container.textContent).not.toContain("0.3");
   });
 
-  it("pre-fills the edit input with 0.25 for a quarter teaspoon (no anchor drift)", () => {
-    // The edit input seeds from the displayed value; with 0.25 (not 0.3),
-    // committing unchanged is a no-op instead of rescaling the recipe 1.2×.
+  it("pre-fills the edit input with 0.25 for a quarter teaspoon", () => {
     render(
       <IngredientItem
         ingredient={makeIngredient("¼ tsp everything bagel seasoning")}
@@ -120,42 +144,51 @@ describe("IngredientItem — threshold-default unit and hint", () => {
     expect(input.value).toBe("0.25");
   });
 
-  it("uses tsp for small volumes (< 7 ml)", () => {
-    const { container } = render(<IngredientItem ingredient={makeIngredient("5 ml extract")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    expect(select.value).toBe("tsp");
-    // 5 ml = 1.01 tsp → "1.01"
-    expect(container.textContent).toContain("1.01");
-  });
-
-  it("suppresses hint when displayed decimal already matches the common fraction", () => {
-    // 120 ml = 0.51 cup; threshold = cup; rounds to the same 1-dp value as
-    // ½ cup, so the "½ cup" hint is suppressed as redundant.
-    const { container } = render(<IngredientItem ingredient={makeIngredient("120 ml water")} />);
-    expect(container.textContent).toContain("0.51");
-    expect(container.textContent).not.toContain("≈");
-  });
-
-  it("shows hint in threshold unit when user picks a different display unit", () => {
-    // Default for 90 ml is cup. User picks ml → display "90 ml" but hint stays "⅓ cup".
+  it("reveals the exact stored amount when the stored unit is picked", () => {
+    // The escape hatch that makes snapping safe to do without a tolerance:
+    // 90 ml reads as a third of a cup by default, and asking for ml gives 90.
     const { container } = render(<IngredientItem ingredient={makeIngredient("90 ml vinegar")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    const select = screen.getByRole("combobox", { name: "unit" });
     fireEvent.change(select, { target: { value: "ml" } });
     expect(container.textContent).toContain("90");
-    expect(container.textContent).toContain("⅓");
-    expect(container.textContent).toContain("cup");
+    expect(container.textContent).not.toContain("0.33");
   });
 
-  it("does not show a hint for non-volume ingredients", () => {
-    const { container } = render(<IngredientItem ingredient={makeIngredient("200 g butter")} />);
-    expect(container.textContent).toContain("200");
-    expect(container.textContent).not.toContain("≈");
+  it("snaps both ends of a range the user converts", () => {
+    // Ranges keep their source unit by default, so a converted range only
+    // arises from the dropdown. 3 tsp is 1 tbsp exactly; 5 tsp is 1.6667.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("3-5 tsp salt")} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
+      target: { value: "tbsp" },
+    });
+    expect(container.textContent).toContain("1-1.67");
   });
 
-  it("does not show a hint for ranges", () => {
+  it("keeps a range in its source unit", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("1-2 tsp salt")} />);
     expect(container.textContent).toContain("1-2");
-    expect(container.textContent).not.toContain("≈");
+  });
+
+  it("never renders an approximation hint", () => {
+    // The displayed number is itself the nearest cooking fraction, so there is
+    // nothing for a glyph beside it to add.
+    for (const line of ["90 ml vinegar", "200 g butter", "1-2 tsp salt", "2 cups flour"]) {
+      const { container, unmount } = render(
+        <IngredientItem ingredient={makeIngredient(line)} />,
+      );
+      expect(container.textContent).not.toContain("≈");
+      unmount();
+    }
+  });
+
+  it("does not snap a unit a cook does not measure in fractions", () => {
+    // 500 g asked for in lb is 1.1 lb, and 1.1 lb is a real answer — there is no
+    // lattice of pound fractions to round it onto.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("500 g flour")} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
+      target: { value: "lb" },
+    });
+    expect(container.textContent).toContain("1.1");
   });
 });
 
