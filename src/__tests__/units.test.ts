@@ -12,6 +12,10 @@ import {
   snapToMeasuringSize,
   snapParsedAmount,
   readAsMeasure,
+  readAmountInSystem,
+  isMetricUnit,
+  otherSystem,
+  HINT_TOLERANCE,
   formatMeasure,
   formatMeasureAmount,
   unitKeyForAlias,
@@ -408,6 +412,126 @@ describe("readAsMeasure", () => {
   it("has no reading for 0 or a negative", () => {
     expect(readAsMeasure(0, "ml")).toBeNull();
     expect(readAsMeasure(-45, "ml")).toBeNull();
+  });
+});
+
+describe("the measuring systems", () => {
+  it("knows which units state an amount in metric", () => {
+    for (const unit of ["ml", "l", "g", "kg", "mm", "cm"]) {
+      expect(isMetricUnit(unit)).toBe(true);
+    }
+  });
+
+  it("counts every other unit as US customary", () => {
+    // Including the volumes with no measuring size of their own, which is why
+    // the test is a lookup rather than a second list to keep in step.
+    for (const unit of ["tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal", "oz", "lb", "inch"]) {
+      expect(isMetricUnit(unit)).toBe(false);
+    }
+    expect(isMetricUnit(null)).toBe(false);
+  });
+
+  it("names the system a line is not being read in", () => {
+    expect(otherSystem("ml")).toBe("imperial");
+    expect(otherSystem("cup")).toBe("metric");
+  });
+});
+
+describe("a tolerance a caller can widen", () => {
+  it("offers a size for a hint that it refuses for a headline", () => {
+    // 3 ml is 18% under half a teaspoon: too far to stand in for the recipe's
+    // figure, and the only useful thing to say about 3 ml in a US kitchen.
+    expect(readAsMeasure(3, "ml")).toBeNull();
+    expect(readAsMeasure(3, "ml", HINT_TOLERANCE)).toEqual({ unit: "tsp", value: 0.5 });
+  });
+
+  it("reads right up to the wider bound and not past it", () => {
+    // 0.8 tbsp is a quarter under a whole one, which is HINT_TOLERANCE exactly.
+    expect(snapToMeasuringSize(0.8, "tbsp")).toBeNull();
+    const reading = snapToMeasuringSize(0.8, "tbsp", HINT_TOLERANCE);
+    expect(reading?.value).toBe(1);
+    // A quarter is not representable as a drift here: 0.2/0.8 lands a bit under
+    // it, which is what lets the bound be an inclusive <=.
+    expect(reading?.drift).toBeCloseTo(0.25, 6);
+  });
+
+  it("widens both ends of a range", () => {
+    expect(snapParsedAmount({ kind: "single", value: 0.8 }, "tbsp", HINT_TOLERANCE)).toEqual({
+      kind: "single",
+      value: 1,
+    });
+  });
+});
+
+describe("readAmountInSystem", () => {
+  it("reads a metric volume onto the sizes in the drawer", () => {
+    expect(readAmountInSystem({ kind: "single", value: 140 }, "ml", "imperial")).toEqual({
+      unit: "cup",
+      amount: { kind: "single", value: 2 / 3 },
+    });
+  });
+
+  it("converts an imperial volume into metric rather than onto a size", () => {
+    // Metric states an amount; it does not round it onto anything, so 2 cups is
+    // 473 ml and not "about half a litre".
+    expect(readAmountInSystem({ kind: "single", value: 2 }, "cup", "metric")).toEqual({
+      unit: "ml",
+      amount: { kind: "single", value: 473 },
+    });
+  });
+
+  it("states a weight in the largest imperial unit the amount reaches", () => {
+    expect(readAmountInSystem({ kind: "single", value: 454 }, "g", "imperial")).toEqual({
+      unit: "lb",
+      amount: { kind: "single", value: 1 },
+    });
+    expect(readAmountInSystem({ kind: "single", value: 340 }, "g", "imperial")).toEqual({
+      unit: "oz",
+      amount: { kind: "single", value: 12 },
+    });
+    // Below an ounce there is nothing smaller to fall to, so it stays in ounces.
+    expect(readAmountInSystem({ kind: "single", value: 20 }, "g", "imperial")).toEqual({
+      unit: "oz",
+      amount: { kind: "single", value: 0.7 },
+    });
+  });
+
+  it("promotes a metric unit once the amount reaches one of the larger", () => {
+    expect(readAmountInSystem({ kind: "single", value: 1 }, "gal", "metric")).toEqual({
+      unit: "l",
+      amount: { kind: "single", value: 3.8 },
+    });
+    expect(readAmountInSystem({ kind: "single", value: 16 }, "oz", "metric")).toEqual({
+      unit: "g",
+      amount: { kind: "single", value: 454 },
+    });
+  });
+
+  it("reads a length across the systems", () => {
+    expect(readAmountInSystem({ kind: "single", value: 2 }, "inch", "metric")).toEqual({
+      unit: "cm",
+      amount: { kind: "single", value: 5.1 },
+    });
+    expect(readAmountInSystem({ kind: "single", value: 5 }, "cm", "imperial")).toEqual({
+      unit: "inch",
+      amount: { kind: "single", value: 2 },
+    });
+  });
+
+  it("reads both ends of a range in the unit its midpoint chooses", () => {
+    expect(readAmountInSystem({ kind: "range", min: 1, max: 2 }, "tsp", "metric")).toEqual({
+      unit: "ml",
+      amount: { kind: "range", min: 4.9, max: 9.9 },
+    });
+  });
+
+  it("has nothing to read for an amount, or a unit, with no reading", () => {
+    // A tenth of a millilitre is 1/50th of the smallest size a teaspoon set has.
+    expect(readAmountInSystem({ kind: "single", value: 0.1 }, "ml", "imperial")).toBeNull();
+    expect(readAmountInSystem({ kind: "single", value: 3 }, null, "imperial")).toBeNull();
+    expect(readAmountInSystem({ kind: "single", value: 3 }, "cloves", "imperial")).toBeNull();
+    expect(readAmountInSystem({ kind: "single", value: 0 }, "ml", "imperial")).toBeNull();
+    expect(readAmountInSystem({ kind: "single", value: -140 }, "ml", "imperial")).toBeNull();
   });
 });
 

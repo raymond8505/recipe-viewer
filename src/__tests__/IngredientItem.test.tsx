@@ -188,9 +188,34 @@ describe("IngredientItem — reading an amount as a measure", () => {
     expect(container.textContent).toContain("(90 ml)");
   });
 
-  it("omits the stored amount when it is already the number on display", () => {
+  it("hints the metric when the line is read in the unit the recipe stores", () => {
+    // Nothing to repeat — the headline IS the recipe's figure — so the hint
+    // crosses to the other system instead. 2 cups is 473.18 ml, read at a glance.
     const { container } = render(<IngredientItem ingredient={makeIngredient("2 cups flour")} />);
-    expect(container.textContent).not.toContain("(");
+    expect(container.textContent).toContain("473 ml");
+    expect(container.textContent).toContain("≈");
+  });
+
+  it("hints the closest imperial when a metric line is read in metric", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("140 ml water")} />);
+    // ⅔ cup is the headline, so the hint is the stored figure and exact.
+    expect(container.textContent).toContain("(140 ml)");
+    expect(container.textContent).not.toContain("≈");
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), { target: { value: "ml" } });
+    // Asking for ml makes 140 the headline, and the reading becomes the hint.
+    expect(container.textContent).toContain("⅔ cup");
+    expect(container.textContent).toContain("≈");
+  });
+
+  it("hints a weight across the systems too", () => {
+    // A pound is the largest imperial unit 454 g reaches; 340 g stays in ounces.
+    const { container, unmount } = render(
+      <IngredientItem ingredient={makeIngredient("454 g chicken")} />,
+    );
+    expect(container.textContent).toContain("1 lb");
+    unmount();
+    const second = render(<IngredientItem ingredient={makeIngredient("340 g broccoli")} />);
+    expect(second.container.textContent).toContain("12 oz");
   });
 
   it("drops the stored amount once the stored unit is picked", () => {
@@ -212,15 +237,17 @@ describe("IngredientItem — reading an amount as a measure", () => {
     expect(container.textContent).toContain("(100 ml)");
   });
 
-  it("shows an amount no measure is near as the recipe states it", () => {
+  it("keeps the recipe's unit for an amount no measure is near, and hints it", () => {
     // 3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer —
-    // is 18% less than that. With no reading to offer the line keeps the
-    // recipe's own unit, and there is no second figure to print beside it.
+    // is 18% less. Too far to stand in for the recipe's figure (READING_TOLERANCE)
+    // and the only useful thing to say about 3 ml in a US kitchen, so it is the
+    // hint rather than the headline, inside HINT_TOLERANCE.
     const { container } = render(<IngredientItem ingredient={makeIngredient("3 ml vanilla")} />);
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
     expect(select.value).toBe("ml");
     expect(container.textContent).toContain("3");
-    expect(container.textContent).not.toContain("(");
+    expect(container.textContent).toContain("≈");
+    expect(container.textContent).toContain("½ tsp");
   });
 
   it("labels the reading with a glyph and seeds the editor with its decimal", () => {
@@ -233,16 +260,26 @@ describe("IngredientItem — reading an amount as a measure", () => {
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("0.67");
   });
 
-  it("never renders an approximation hint", () => {
-    // The displayed number is itself the nearest cooking fraction, so there is
-    // nothing for a glyph beside it to add.
-    for (const line of ["90 ml vinegar", "200 g butter", "1-2 tsp salt", "2 cups flour"]) {
+  it("marks a hint approximate only where it is a conversion", () => {
+    // The recipe's own figure is what the recipe says, so it carries no sign.
+    // Each of these reads in a unit the recipe does not use, which is what puts
+    // the stored figure in the hint.
+    for (const line of ["90 ml vinegar", "45 ml olive oil", "20 ml rice vinegar"]) {
       const { container, unmount } = render(
         <IngredientItem ingredient={makeIngredient(line)} />,
       );
+      expect(container.textContent).toContain("(");
       expect(container.textContent).not.toContain("≈");
       unmount();
     }
+  });
+
+  it("says the approximate sign out loud for a screen reader", () => {
+    // ≈ is not announced at default verbosity, and a hint that reads as exact
+    // is worse than no hint.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("2 cups flour")} />);
+    expect(container.querySelector(".sr-only")?.textContent).toContain("about");
+    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toContain("≈");
   });
 
   it("does not snap a unit a cook does not measure in fractions", () => {

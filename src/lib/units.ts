@@ -150,6 +150,30 @@ const MEASURING_SIZES_PER_UNIT: Record<string, number[]> = {
   tsp:  [1 / 8, 1 / 4, 1 / 2, 3 / 4],
 };
 
+export type UnitSystem = "metric" | "imperial";
+
+// What each system states an amount in, ascending, for the hint beside a line.
+// Imperial volume is absent on purpose: a cook does not read a volume off a
+// conversion table, so readAsMeasure reads it onto the measuring sizes instead.
+// Every unit not listed under `metric` is US customary — fl oz, pt, qt and gal
+// included, which is why the system test is a lookup and not this table.
+const HINT_UNITS: Record<UnitSystem, Partial<Record<UnitGroup, string[]>>> = {
+  metric: { volume: ["ml", "l"], weight: ["g", "kg"], length: ["mm", "cm"] },
+  imperial: { weight: ["oz", "lb"], length: ["inch"] },
+};
+
+const METRIC_UNITS = new Set(Object.values(HINT_UNITS.metric).flat());
+
+/** Whether a unit states an amount in metric. Everything else is US customary. */
+export function isMetricUnit(unit: string | null): boolean {
+  return !!unit && METRIC_UNITS.has(unit);
+}
+
+/** The system a line is NOT being read in, which is what its hint shows. */
+export function otherSystem(unit: string | null): UnitSystem {
+  return isMetricUnit(unit) ? "imperial" : "metric";
+}
+
 // The units a reading may be offered in, largest first. readAsMeasure's
 // tie-break is this order, and `cup` leading it is what makes 60 ml "¼ cup"
 // rather than the 4 tbsp that is the identical volume.
@@ -300,6 +324,18 @@ export function roundParsedAmount(a: ParsedAmount): ParsedAmount {
  */
 const READING_TOLERANCE = 0.15;
 
+/**
+ * How far a HINT may sit from the amount, which is looser than a headline: a
+ * quarter of the amount itself.
+ *
+ * A headline reading stands in place of the recipe's figure, so it has to be
+ * both scoopable and close. A hint sits beside that figure and carries the
+ * approximate sign, so it answers "what do I reach for" for an amount no
+ * measure states exactly — 3 ml is 18% under half a teaspoon, which is the only
+ * useful thing to say about 3 ml in a US kitchen.
+ */
+export const HINT_TOLERANCE = 0.25;
+
 // When two readings differ in drift by less than this they are the same reading,
 // and the larger unit keeps it. Loose because UNIT_DEFS rounds each volume
 // constant on its own: 16 tbsp is 236.5888 ml where a cup is 236.588, so ¼ cup
@@ -327,13 +363,18 @@ export interface MeasureReading {
  * from 3, and 2.5022 is 0.0022 from 2.5, so whatever keeps the one rounds away
  * the other.
  *
- * @returns null when no size is within READING_TOLERANCE, and for a unit with no
+ * @param tolerance - how far a size may sit from `value`, relative to it.
+ * @returns null when no size is within the tolerance, and for a unit with no
  * lattice (ml, fl oz, every weight) or a value at or below 0 — every case where
  * the amount has no reading, and the caller shows the stored figure instead. A
  * reading of drift 0 is a real answer, which is why this is not a bare number:
  * "landed exactly on a size" and "found nothing" are opposite outcomes.
  */
-export function snapToMeasuringSize(value: number, unit: string | null): MeasureReading | null {
+export function snapToMeasuringSize(
+  value: number,
+  unit: string | null,
+  tolerance = READING_TOLERANCE,
+): MeasureReading | null {
   if (!unit || !Number.isFinite(value) || value <= 0) return null;
   const sizes = MEASURING_SIZES_PER_UNIT[unit];
   if (!sizes) return null;
@@ -355,7 +396,7 @@ export function snapToMeasuringSize(value: number, unit: string | null): Measure
     }
   }
   const drift = bestDelta / value;
-  return drift <= READING_TOLERANCE ? { value: best, drift } : null;
+  return drift <= tolerance ? { value: best, drift } : null;
 }
 
 /**
@@ -363,8 +404,12 @@ export function snapToMeasuringSize(value: number, unit: string | null): Measure
  * stays the amount itself. Mirrors convertParsedAmount, and a nearer size is
  * never a smaller one over an ascending lattice, so `min <= max` survives it.
  */
-export function snapParsedAmount(a: ParsedAmount, unit: string | null): ParsedAmount {
-  const read = (v: number) => snapToMeasuringSize(v, unit)?.value ?? v;
+export function snapParsedAmount(
+  a: ParsedAmount,
+  unit: string | null,
+  tolerance = READING_TOLERANCE,
+): ParsedAmount {
+  const read = (v: number) => snapToMeasuringSize(v, unit, tolerance)?.value ?? v;
   return a.kind === "single"
     ? { kind: "single", value: read(a.value) }
     : { kind: "range", min: read(a.min), max: read(a.max) };
@@ -383,12 +428,16 @@ export function snapParsedAmount(a: ParsedAmount, unit: string | null): ParsedAm
  * has no measuring lattice, and `convert` passes a value through unchanged
  * across groups — 454 g asked for in teaspoons is 454 of them — so the guard is
  * on the unit's group and not on whether a lattice happens to be missing.
- * @returns null when no unit has a size within READING_TOLERANCE — the amount is
+ * @param tolerance - how far the size may sit from the amount; HINT_TOLERANCE
+ * where the reading is a hint beside the recipe's own figure rather than the
+ * number standing in for it.
+ * @returns null when no unit has a size within the tolerance — the amount is
  * then shown as the recipe states it.
  */
 export function readAsMeasure(
   value: number,
   storedUnit: string | null,
+  tolerance = READING_TOLERANCE,
 ): { unit: string; value: number } | null {
   if (!isVolumeUnit(storedUnit) || !Number.isFinite(value) || value <= 0) return null;
 
@@ -399,7 +448,7 @@ export function readAsMeasure(
         ? // The recipe's own figure, shown as stored, so there is nothing to
           // drift from and no scoop count to object to.
           { unit, value, drift: 0 }
-        : readConverted(value, storedUnit, unit);
+        : readConverted(value, storedUnit, unit, tolerance);
     // MEASURE_UNITS runs largest first and the improvement must clear
     // TIE_EPSILON, so equal drifts leave the larger unit holding `best`.
     if (candidate && (!best || candidate.drift < best.drift - TIE_EPSILON)) best = candidate;
@@ -412,12 +461,69 @@ function readConverted(
   value: number,
   from: string | null,
   to: (typeof MEASURE_UNITS)[number],
+  tolerance: number,
 ): { unit: string; value: number; drift: number } | null {
-  const reading = snapToMeasuringSize(convert(value, from, to), to);
+  const reading = snapToMeasuringSize(convert(value, from, to), to, tolerance);
   // The cap applies to the size, not to the amount: what a cook counts out is
   // the reading on screen.
   if (!reading || reading.value > MAX_SCOOPS[to]) return null;
   return { unit: to, value: reading.value, drift: reading.drift };
+}
+
+/**
+ * Read an amount in the other measuring system, for the hint beside a line.
+ *
+ * Volume in imperial goes through readAsMeasure, because the useful answer is a
+ * size in the drawer and not a conversion ("⅔ cup", never "0.59 cup"). Every
+ * other pairing is a plain conversion into the unit that system would state the
+ * amount in: the largest one the amount reaches, so 454 g is a pound and 340 g
+ * is 12 ounces.
+ *
+ * A range is read at both ends, in the unit its midpoint chooses.
+ *
+ * @returns null when the amount has no reading in `system` — for an unknown
+ * unit, or a volume no measuring size comes within HINT_TOLERANCE of.
+ */
+export function readAmountInSystem(
+  a: ParsedAmount,
+  storedUnit: string | null,
+  system: UnitSystem,
+): { unit: string; amount: ParsedAmount } | null {
+  const midpoint = a.kind === "single" ? a.value : (a.min + a.max) / 2;
+  const group = storedUnit ? UNIT_DEFS[storedUnit]?.group : undefined;
+  if (!storedUnit || !group || !Number.isFinite(midpoint) || midpoint <= 0) return null;
+
+  if (system === "imperial" && group === "volume") {
+    const reading = readAsMeasure(midpoint, storedUnit, HINT_TOLERANCE);
+    if (!reading) return null;
+    return {
+      unit: reading.unit,
+      amount:
+        a.kind === "single"
+          ? { kind: "single", value: reading.value }
+          : snapParsedAmount(
+              convertParsedAmount(a, storedUnit, reading.unit),
+              reading.unit,
+              HINT_TOLERANCE,
+            ),
+    };
+  }
+
+  const candidates = HINT_UNITS[system][group];
+  if (!candidates) return null;
+  // The largest unit the amount reaches one of, so grams become a pound at 454
+  // and stay grams at 20. The first entry carries anything below all of them.
+  const unit =
+    candidates.filter((u) => convert(midpoint, storedUnit, u) >= 1).pop() ?? candidates[0];
+  return { unit, amount: roundAmountForHint(convertParsedAmount(a, storedUnit, unit)) };
+}
+
+// A hint is read at a glance, so it carries no more digits than that.
+function roundAmountForHint(a: ParsedAmount): ParsedAmount {
+  const round = (v: number) => roundDecimal(v, Math.abs(v) >= 10 ? 0 : 1);
+  return a.kind === "single"
+    ? { kind: "single", value: round(a.value) }
+    : { kind: "range", min: round(a.min), max: round(a.max) };
 }
 
 export interface ParsedIngredient {

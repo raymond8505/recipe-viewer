@@ -97,11 +97,23 @@ export const AmountWithNoReading: Story = {
     docs: {
       description: {
         story:
-          "3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer — is 18% less than that. Past a seventh of the amount a size stops being a reading of it and starts overstating the recipe, so the line keeps the recipe's own unit and prints no second figure.",
+          "3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer — is 18% less than that. Past a seventh of the amount a size stops being able to stand in for the recipe's figure, so the line keeps the 3 ml. It is still the only useful thing to say about 3 ml in a US kitchen, so it moves to the hint, where the approximate sign is what makes it honest.",
       },
     },
   },
   args: { ingredient: scaled("3 ml vanilla extract") },
+};
+
+export const WeightHintsAcrossSystems: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The hint is not only for volumes. A weight read in the unit the recipe stores shows the largest imperial unit the amount reaches — a pound here, ounces below one. Weights have no measuring lattice: a pound is not scooped in thirds, so this is a conversion rounded for a glance rather than a size.",
+      },
+    },
+  },
+  args: { ingredient: scaled("454 g lean ground chicken") },
 };
 
 export const StoredUnitRevealsExactAmount: Story = {
@@ -109,7 +121,7 @@ export const StoredUnitRevealsExactAmount: Story = {
     docs: {
       description: {
         story:
-          "Only a converted amount is read onto a measuring size. Choosing the unit the recipe stored — ml here — makes the amount the headline figure, and the parenthetical drops away because the number is now exact.",
+          "Choosing the unit the recipe stored — ml here — makes the stored amount the headline figure, and the hint flips rather than disappearing: with nothing left to repeat, it crosses to the other system and shows the size a cook would reach for, marked approximate.",
       },
     },
   },

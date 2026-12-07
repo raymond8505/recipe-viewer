@@ -12,6 +12,8 @@ import {
   parseAmountToken,
   convertParsedAmount,
   readAsMeasure,
+  readAmountInSystem,
+  otherSystem,
   snapParsedAmount,
 } from "@/lib/units";
 
@@ -77,14 +79,30 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
       ? convertedAmount
       : snapParsedAmount(convertedAmount, displayUnit);
   const displayString = formatMeasureAmount(displayAmount);
-  // The amount exactly as the recipe stores it, shown wherever the number beside
-  // it is a reading. A reading is the nearest size a measuring set holds and may
-  // sit a seventh away: scoopable, but a measure of its own rather than the
-  // recipe's figure, which therefore stays on the line too.
-  const exactLabel =
-    !unit || displayUnit === unit
-      ? null
-      : `${formatMeasureAmount(scaledAmount)} ${getUnitDisplay(unit)}`;
+  // The second figure on the line is whichever one the headline is not:
+  //
+  //   - headline in a unit the recipe does not use — the recipe's own figure,
+  //     exactly as stored. A reading may sit a seventh away, so it is a measure
+  //     of its own rather than what the recipe says, and what it says stays on
+  //     the line.
+  //   - headline in the recipe's own unit — the same amount in the other
+  //     measuring system, because otherwise nothing on the line answers "what do
+  //     I reach for". It is a conversion of the figure beside it rather than the
+  //     figure itself, which is what the approximate sign marks.
+  const storedFigure =
+    unit && displayUnit !== unit
+      ? `${formatMeasureAmount(scaledAmount)} ${getUnitDisplay(unit)}`
+      : null;
+  const crossSystem =
+    unit && displayUnit === unit
+      ? readAmountInSystem(scaledAmount, unit, otherSystem(unit))
+      : null;
+  const hint = storedFigure
+    ? { text: storedFigure, approximate: false }
+    : crossSystem && {
+        text: `${formatMeasureAmount(crossSystem.amount)} ${getUnitDisplay(crossSystem.unit)}`,
+        approximate: true,
+      };
   const unitGroup = getUnitGroup(unit);
 
   function startEdit() {
@@ -193,8 +211,20 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
           </select>
         </>
       )}
-      {exactLabel && (
-        <span className="ml-1 text-sm text-muted-foreground">({exactLabel})</span>
+      {hint && (
+        <span className="ml-1 text-sm text-muted-foreground">
+          (
+          {hint.approximate && (
+            <>
+              {/* The sign is what a cook reads; the word is what a screen reader
+                  reads, because ≈ is not announced at default verbosity and a
+                  hint that reads as exact is worse than no hint. */}
+              <span aria-hidden="true">≈ </span>
+              <span className="sr-only">about </span>
+            </>
+          )}
+          {hint.text})
+        </span>
       )}
       {rest ? ` ${rest}` : ""}
     </>
