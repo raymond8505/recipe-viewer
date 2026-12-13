@@ -30,10 +30,11 @@ describe("IngredientItem — rendering", () => {
     expect(screen.getByText("3")).toBeTruthy();
   });
 
-  it("shows fractional amounts as 1-decimal values", () => {
-    // 1/2 cup = 118.3 ml > 60 → threshold default is cups; renders as "0.5"
+  it("labels a fractional amount with the glyph a recipe writes", () => {
+    // Half a cup is a size the drawer holds, so the line says so.
     const { container } = render(<IngredientItem ingredient={makeIngredient("1/2 cup milk")} />);
-    expect(container.textContent).toContain("0.5");
+    expect(container.textContent).toContain("½");
+    expect(container.textContent).not.toContain("0.5");
   });
 
   it("includes all volume units as options", () => {
@@ -76,39 +77,64 @@ describe("IngredientItem — rendering", () => {
   });
 });
 
-describe("IngredientItem — threshold-default unit and hint", () => {
-  it("promotes 90 ml to cup by default (90 > 60 → cup; cup → 0.38)", () => {
-    // 90 ml > 60 ml → threshold default is cup. 90 ml = 0.38 cup → "0.38".
-    // The closest common cup fraction is ⅓ → hint shows.
+describe("IngredientItem — reading an amount as a measure", () => {
+  it("reads 90 ml as 6 tbsp rather than the third of a cup it also rounds to", () => {
+    // 90 ml is 6.09 tbsp and 0.3804 cup. Six tablespoons is 1.4% under the
+    // recipe; a third of a cup is 12.4% under it, so the smaller unit wins.
     const { container } = render(
       <IngredientItem ingredient={makeIngredient("90 ml distilled white vinegar")} />,
     );
-    expect(container.textContent).toContain("0.38");
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    expect(select.value).toBe("cup");
-    expect(container.textContent).toContain("⅓");
+    expect(select.value).toBe("tbsp");
+    expect(container.textContent).toContain("6");
+    expect(container.textContent).not.toContain("6.09");
   });
 
-  it("promotes 30 ml to tbsp by default (7 ≤ 30 ≤ 60 → tbsp)", () => {
+  it("reads 30 ml as a whole 2 tbsp", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("30 ml vinegar")} />);
     const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
     expect(select.value).toBe("tbsp");
-    // 30 ml = 2.03 tbsp → "2.03"; hint "2 tbsp" → suppressed (redundant)
-    expect(container.textContent).toContain("2.03");
+    // 30 ml is 2.0288 tbsp — the residue is not an amount anyone measures.
+    expect(container.textContent).toContain("2");
+    expect(container.textContent).not.toContain("2.03");
   });
 
-  it("renders a quarter teaspoon as 0.25, not 0.3", () => {
-    // ¼ tsp = 0.25; 2-dp formatting keeps the quarter instead of rounding to 0.3.
+  it("reads 45 ml as 3 tbsp", () => {
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("45 ml olive oil")} />,
+    );
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("tbsp");
+    expect(container.textContent).not.toContain("3.04");
+    expect(container.textContent).toContain("3");
+  });
+
+  it("reads 120 ml as half a cup", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("120 ml water")} />);
+    expect(container.textContent).toContain("½");
+    expect(container.textContent).not.toContain("0.51");
+  });
+
+  it("reads a small volume in teaspoons", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("5 ml extract")} />);
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("tsp");
+    // 5 ml is 1.0144 tsp.
+    expect(container.textContent).toContain("1");
+    expect(container.textContent).not.toContain("1.01");
+  });
+
+  it("leaves an amount shown in its stored unit alone", () => {
+    // No conversion happened, so there is no residue to remove and the amount
+    // is the recipe's own. A quarter teaspoon is a size, so it is labelled one.
     const { container } = render(
       <IngredientItem ingredient={makeIngredient("¼ tsp everything bagel seasoning")} />,
     );
-    expect(container.textContent).toContain("0.25");
+    expect(container.textContent).toContain("¼");
     expect(container.textContent).not.toContain("0.3");
   });
 
-  it("pre-fills the edit input with 0.25 for a quarter teaspoon (no anchor drift)", () => {
-    // The edit input seeds from the displayed value; with 0.25 (not 0.3),
-    // committing unchanged is a no-op instead of rescaling the recipe 1.2×.
+  it("pre-fills the edit input with 0.25 for a quarter teaspoon", () => {
     render(
       <IngredientItem
         ingredient={makeIngredient("¼ tsp everything bagel seasoning")}
@@ -120,42 +146,150 @@ describe("IngredientItem — threshold-default unit and hint", () => {
     expect(input.value).toBe("0.25");
   });
 
-  it("uses tsp for small volumes (< 7 ml)", () => {
-    const { container } = render(<IngredientItem ingredient={makeIngredient("5 ml extract")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    expect(select.value).toBe("tsp");
-    // 5 ml = 1.01 tsp → "1.01"
-    expect(container.textContent).toContain("1.01");
-  });
-
-  it("suppresses hint when displayed decimal already matches the common fraction", () => {
-    // 120 ml = 0.51 cup; threshold = cup; rounds to the same 1-dp value as
-    // ½ cup, so the "½ cup" hint is suppressed as redundant.
-    const { container } = render(<IngredientItem ingredient={makeIngredient("120 ml water")} />);
-    expect(container.textContent).toContain("0.51");
-    expect(container.textContent).not.toContain("≈");
-  });
-
-  it("shows hint in threshold unit when user picks a different display unit", () => {
-    // Default for 90 ml is cup. User picks ml → display "90 ml" but hint stays "⅓ cup".
+  it("reveals the exact stored amount when the stored unit is picked", () => {
+    // The escape hatch that makes a reading safe to offer at all: 90 ml reads
+    // as 6 tbsp by default, and asking for ml gives back the 90.
     const { container } = render(<IngredientItem ingredient={makeIngredient("90 ml vinegar")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    const select = screen.getByRole("combobox", { name: "unit" });
     fireEvent.change(select, { target: { value: "ml" } });
     expect(container.textContent).toContain("90");
-    expect(container.textContent).toContain("⅓");
-    expect(container.textContent).toContain("cup");
+    expect(container.textContent).not.toContain("0.33");
   });
 
-  it("does not show a hint for non-volume ingredients", () => {
-    const { container } = render(<IngredientItem ingredient={makeIngredient("200 g butter")} />);
-    expect(container.textContent).toContain("200");
-    expect(container.textContent).not.toContain("≈");
+  it("snaps both ends of a range the user converts", () => {
+    // Ranges keep their source unit by default, so a converted range only
+    // arises from the dropdown. 3 tsp is 1 tbsp exactly; 5 tsp is 1.6667, and
+    // halves are the only sizes a tablespoon comes in.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("3-5 tsp salt")} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
+      target: { value: "tbsp" },
+    });
+    expect(container.textContent).toContain("1-1½");
   });
 
-  it("does not show a hint for ranges", () => {
+  it("keeps a range in its source unit", () => {
     const { container } = render(<IngredientItem ingredient={makeIngredient("1-2 tsp salt")} />);
     expect(container.textContent).toContain("1-2");
+  });
+
+  it("shows the stored amount beside a converted reading", () => {
+    // What makes a snapped reading safe: the figure it stands for is on the
+    // line. 45 ml reads as 3 tbsp, and the 45 ml is still there to be seen.
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("45 ml olive oil")} />,
+    );
+    expect(container.textContent).toContain("(45 ml)");
+  });
+
+  it("shows the stored amount scaled, not the recipe's original", () => {
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("45 ml olive oil", 2)} />,
+    );
+    expect(container.textContent).toContain("(90 ml)");
+  });
+
+  it("hints the metric when the line is read in the unit the recipe stores", () => {
+    // Nothing to repeat — the headline IS the recipe's figure — so the hint
+    // crosses to the other system instead. 2 cups is 473.18 ml, read at a glance.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("2 cups flour")} />);
+    expect(container.textContent).toContain("473 ml");
+    expect(container.textContent).toContain("≈");
+  });
+
+  it("hints the closest imperial when a metric line is read in metric", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("140 ml water")} />);
+    // ⅔ cup is the headline, so the hint is the stored figure and exact.
+    expect(container.textContent).toContain("(140 ml)");
     expect(container.textContent).not.toContain("≈");
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), { target: { value: "ml" } });
+    // Asking for ml makes 140 the headline, and the reading becomes the hint.
+    expect(container.textContent).toContain("⅔ cup");
+    expect(container.textContent).toContain("≈");
+  });
+
+  it("hints a weight across the systems too", () => {
+    // A pound is the largest imperial unit 454 g reaches; 340 g stays in ounces.
+    const { container, unmount } = render(
+      <IngredientItem ingredient={makeIngredient("454 g chicken")} />,
+    );
+    expect(container.textContent).toContain("1 lb");
+    unmount();
+    const second = render(<IngredientItem ingredient={makeIngredient("340 g broccoli")} />);
+    expect(second.container.textContent).toContain("12 oz");
+  });
+
+  it("drops the stored amount once the stored unit is picked", () => {
+    const { container } = render(<IngredientItem ingredient={makeIngredient("90 ml vinegar")} />);
+    expect(container.textContent).toContain("(90 ml)");
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
+      target: { value: "ml" },
+    });
+    expect(container.textContent).not.toContain("(90 ml)");
+  });
+
+  it("reads 100 ml as 7 tbsp, where the nearest cup size is 18% out", () => {
+    // 6.76 tbsp, nearer a whole 7 than the 6.5 below it: 3.5% over the recipe,
+    // against the 18% a half cup would claim.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("100 ml stock")} />);
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("tbsp");
+    expect(container.textContent).toContain("7");
+    expect(container.textContent).toContain("(100 ml)");
+  });
+
+  it("keeps the recipe's unit for an amount no measure is near, and hints it", () => {
+    // 3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer —
+    // is 18% less. Too far to stand in for the recipe's figure (READING_TOLERANCE)
+    // and the only useful thing to say about 3 ml in a US kitchen, so it is the
+    // hint rather than the headline, inside HINT_TOLERANCE.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("3 ml vanilla")} />);
+    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+    expect(select.value).toBe("ml");
+    expect(container.textContent).toContain("3");
+    expect(container.textContent).toContain("≈");
+    expect(container.textContent).toContain("½ tsp");
+  });
+
+  it("labels the reading with a glyph and seeds the editor with its decimal", () => {
+    // The two halves of one rule: ⅔ is what a cook reads, 0.67 is what a text
+    // input is for. 140 ml is 0.5917 cup, which reads as two thirds.
+    render(<IngredientItem ingredient={makeIngredient("140 ml water")} onAnchor={vi.fn()} />);
+    const amount = screen.getByRole("button", { name: /edit amount/i });
+    expect(amount.textContent).toBe("⅔");
+    fireEvent.click(amount);
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("0.67");
+  });
+
+  it("marks a hint approximate only where it is a conversion", () => {
+    // The recipe's own figure is what the recipe says, so it carries no sign.
+    // Each of these reads in a unit the recipe does not use, which is what puts
+    // the stored figure in the hint.
+    for (const line of ["90 ml vinegar", "45 ml olive oil", "20 ml rice vinegar"]) {
+      const { container, unmount } = render(
+        <IngredientItem ingredient={makeIngredient(line)} />,
+      );
+      expect(container.textContent).toContain("(");
+      expect(container.textContent).not.toContain("≈");
+      unmount();
+    }
+  });
+
+  it("says the approximate sign out loud for a screen reader", () => {
+    // ≈ is not announced at default verbosity, and a hint that reads as exact
+    // is worse than no hint.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("2 cups flour")} />);
+    expect(container.querySelector(".sr-only")?.textContent).toContain("about");
+    expect(container.querySelector('[aria-hidden="true"]')?.textContent).toContain("≈");
+  });
+
+  it("does not snap a unit a cook does not measure in fractions", () => {
+    // 500 g asked for in lb is 1.1 lb, and 1.1 lb is a real answer — there is no
+    // lattice of pound fractions to round it onto.
+    const { container } = render(<IngredientItem ingredient={makeIngredient("500 g flour")} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "unit" }), {
+      target: { value: "lb" },
+    });
+    expect(container.textContent).toContain("1.1");
   });
 });
 
@@ -170,10 +304,10 @@ describe("IngredientItem — scaling", () => {
     expect(container.textContent).toContain("1");
   });
 
-  it("shows scaled fractional amount as 1-decimal value", () => {
-    // 1 cup × 0.5 = 0.5 cup = 118.3 ml → threshold cups → "0.5"
+  it("labels a scaled fractional amount with its glyph", () => {
+    // 1 cup × 0.5 = half a cup, which is a size and so reads as one.
     const { container } = render(<IngredientItem ingredient={makeIngredient("1 cup milk", 0.5)} />);
-    expect(container.textContent).toContain("0.5");
+    expect(container.textContent).toContain("½");
   });
 
   it("scales both ends of a range", () => {
@@ -306,5 +440,101 @@ describe("IngredientItem — anchor (editing)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
     expect(parentClick).not.toHaveBeenCalled();
+  });
+});
+
+// onAnchor re-derives the whole recipe's ingredient scale, and the edit input is
+// seeded from the ROUNDED display string, so a commit of a value the user never
+// touched would rescale every other line by the rounding error. These lock the
+// no-op, which is what lets the display round for legibility.
+describe("IngredientItem — committing an untouched amount", () => {
+  it("does not anchor when Enter is pressed without typing", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("does not anchor when the input blurs without typing", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("does not anchor a quarter teaspoon committed unchanged", () => {
+    // A quarter is the amount most exposed to this: its pre-fill is short
+    // enough that an unchanged commit looks harmless, while the relative error
+    // of mis-rounding it is the largest. The guard — not the number of digits
+    // on display — is what holds the recipe scale still here.
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem
+        ingredient={makeIngredient("¼ tsp everything bagel seasoning")}
+        onAnchor={onAnchor}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("treats a whitespace-only change as untouched", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: " 2 " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("still anchors a genuine change", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "3" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAnchor).toHaveBeenCalledWith(3);
+  });
+
+  it("discards an edited value on Escape", () => {
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "99" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  it("anchors again on the edit after an escaped one", () => {
+    // Escape latches "do not commit" to survive the blur its own unmount fires;
+    // re-opening the editor has to clear that latch.
+    const onAnchor = vi.fn();
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour")} onAnchor={onAnchor} />);
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAnchor).toHaveBeenCalledWith(5);
+  });
+
+  // The one case where committing the pre-filled value MUST still anchor:
+  // anchorIngredientAmount records a rangeAnchor even at unchanged scale, and
+  // that write is how a range collapses to its midpoint.
+  it("still collapses an un-anchored range committed at its midpoint", () => {
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem ingredient={makeIngredient("3-5 cloves garlic")} onAnchor={onAnchor} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).toHaveBeenCalledWith(4);
   });
 });

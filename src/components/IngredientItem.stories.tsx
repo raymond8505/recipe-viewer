@@ -57,9 +57,93 @@ export const RangeScaled: Story = {
   args: { ingredient: scaled("3-5 cloves garlic", 2) },
 };
 
-// Unicode fraction round-trips through formatAmount
+// Half a cup is a size a measuring set holds, so the line is labelled with it
 export const UnicodeFraction: Story = {
   args: { ingredient: scaled("1/2 cup milk") },
+};
+
+// Stored in ml and read in the unit it reads best in: 45 ml is 3.0433 tbsp, read
+// as the 3 tbsp a kitchen can scoop, with the stored figure kept beside it.
+export const SnappedConversion: Story = {
+  args: { ingredient: scaled("45 ml olive oil") },
+};
+
+export const ReadsInASmallerUnit: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The unit is whichever one reads closest, not whichever one the size of the amount suggests. 20 ml is 1.35 tbsp, and a half is the only tablespoon size near it — a tenth over. The same amount is 4.06 tsp, which reads as 4 to within 1.4%, so the line drops to teaspoons.",
+      },
+    },
+  },
+  args: { ingredient: scaled("20 ml rice vinegar") },
+};
+
+export const GlyphReading: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "140 ml is 0.5917 cup, which reads as two thirds — 12.7% over, and the only cup-sized reading it has. The glyph is what a cook looks for in a drawer; the 140 ml beside it is what the recipe says, because a reading this loose is a measure of its own rather than the recipe's figure.",
+      },
+    },
+  },
+  args: { ingredient: scaled("140 ml water") },
+};
+
+export const AmountWithNoReading: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "3 ml is 0.61 tsp, and half a teaspoon — the nearest size in the drawer — is 18% less than that. Past a seventh of the amount a size stops being able to stand in for the recipe's figure, so the line keeps the 3 ml. It is still the only useful thing to say about 3 ml in a US kitchen, so it moves to the hint, where the approximate sign is what makes it honest.",
+      },
+    },
+  },
+  args: { ingredient: scaled("3 ml vanilla extract") },
+};
+
+export const WeightHintsAcrossSystems: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The hint is not only for volumes. A weight read in the unit the recipe stores shows the largest imperial unit the amount reaches — a pound here, ounces below one. Weights have no measuring lattice: a pound is not scooped in thirds, so this is a conversion rounded for a glance rather than a size.",
+      },
+    },
+  },
+  args: { ingredient: scaled("454 g lean ground chicken") },
+};
+
+export const StoredUnitRevealsExactAmount: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Choosing the unit the recipe stored — ml here — makes the stored amount the headline figure, and the hint flips rather than disappearing: with nothing left to repeat, it crosses to the other system and shows the size a cook would reach for, marked approximate.",
+      },
+    },
+  },
+  args: { ingredient: scaled("45 ml olive oil") },
+  play: async ({ canvas }) => {
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "ml");
+  },
+};
+
+export const EditingAGlyphReading: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The glyph is a label, and the amount under it is a number. Opening the editor on a line that reads ⅔ seeds the input with 0.67, because a text input is where someone types 0.75 and not three quarters — and what is committed anchors the whole recipe, so it has to be a figure.",
+      },
+    },
+  },
+  args: { ingredient: scaled("140 ml water") },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /edit amount/i }));
+  },
 };
 
 export const EditingAmount: Story = {
@@ -67,7 +151,7 @@ export const EditingAmount: Story = {
     docs: {
       description: {
         story:
-          "Clicking the amount reveals a text input. Accepts integers, decimals, fractions (3/4), unicode fractions (½), and mixed (1½). Range input is rejected; single numbers anchor the whole recipe.",
+          "Clicking the amount reveals a text input. Accepts integers, decimals, fractions (3/4), unicode fractions (½), and mixed (1½). Range input is rejected; single numbers anchor the whole recipe. Committing the value unchanged anchors nothing, so the amount on display need not round-trip.",
       },
     },
   },
