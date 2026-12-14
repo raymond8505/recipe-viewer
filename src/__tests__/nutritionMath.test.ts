@@ -86,6 +86,18 @@ describe("gramsForLine", () => {
     expect(gramsForLine(1, "tbsp", null)).toBeNull();
   });
 
+  // A density of 0 or less is NO density, not a food that weighs nothing. The
+  // column is an unconstrained numeric and the USDA import writes
+  // `deriveDensity`'s median without passing through the zod `.positive()`, so
+  // this is reachable — and a line weighing exactly 0 g would read as
+  // `measured`, satisfy `fullyCovered`, and put a total nobody can trace in
+  // front of a reader. The 0-gram answer belongs to a curator's
+  // `estimated_grams` alone (see nutrition.md).
+  it("treats a non-positive density as no density", () => {
+    expect(gramsForLine(1, "cup", 0)).toBeNull();
+    expect(gramsForLine(1, "cup", -1)).toBeNull();
+  });
+
   it("returns null for unitless (count) lines", () => {
     expect(gramsForLine(2, null, 1)).toBeNull();
   });

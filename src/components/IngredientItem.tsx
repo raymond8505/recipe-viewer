@@ -1,20 +1,19 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { Fragment, useState, useRef } from "react";
 import type { ScaledIngredient } from "@/lib/ScalableRecipe";
 import type { ParsedAmount } from "@/lib/units";
 import {
-  convert,
-  getUnitGroup,
+  convertWithDensity,
+  unitOptions,
   getUnitDisplay,
   formatParsedAmount,
   formatMeasureAmount,
   parseAmountToken,
-  convertParsedAmount,
+  convertAmountForDisplay,
   readAsMeasure,
   readAmountInSystem,
   otherSystem,
-  snapParsedAmount,
 } from "@/lib/units";
 
 interface IngredientItemProps {
@@ -29,7 +28,7 @@ interface IngredientItemProps {
 }
 
 export default function IngredientItem({ ingredient, onAnchor }: IngredientItemProps) {
-  const { parsed, scaledAmount, unit, rest, original } = ingredient;
+  const { parsed, scaledAmount, unit, rest, original, densityGPerMl } = ingredient;
   // null = read the amount as a measure. Non-null = user explicitly picked, sticky.
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -59,25 +58,22 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
     selectedUnit === null && scaledAmount.kind === "single"
       ? readAsMeasure(scaledAmount.value, unit)
       : null;
-  const displayUnit = selectedUnit ?? reading?.unit ?? unit;
+  const pickedUnit = selectedUnit ?? reading?.unit ?? unit;
 
-  // Convert from the unrounded scaled value: rounding before the conversion
+  // Converted from the unrounded scaled value: rounding before the conversion
   // would feed it the ¼ → 0.3 precision loss, and every reading downstream
   // inherits it. Rounding is the last thing that happens to an amount.
-  const convertedAmount = convertParsedAmount(scaledAmount, unit, displayUnit);
-  // What the line shows, in the order the cases are decided:
-  //   - a reading: the size it chose, in the unit it chose it in.
-  //   - the stored unit, asked for from the dropdown: the stored figure digit
-  //     for digit, which is how anyone checks what the recipe actually says, and
-  //     what keeps a deliberate 2.7 tbsp at 2.7.
-  //   - any other unit from the dropdown: the conversion read onto that unit's
-  //     sizes, since its decimals are residue rather than an amount someone
-  //     wrote — 45 ml is 3.0433 tbsp, which reads as 3.
-  const displayAmount: ParsedAmount = reading
+  //
+  // Null means the pick cannot convert, which a dropdown restricted to
+  // convertible units does not offer — but `selectedUnit` is sticky and
+  // IngredientGroup keys rows by id, so a line switched to grams and then
+  // reworded into "2-inch piece ginger" arrives here holding a pick its new unit
+  // cannot reach. The recipe's own unit always can.
+  const converted: ParsedAmount | null = reading
     ? { kind: "single", value: reading.value }
-    : displayUnit === unit
-      ? convertedAmount
-      : snapParsedAmount(convertedAmount, displayUnit);
+    : convertAmountForDisplay(scaledAmount, unit, pickedUnit, densityGPerMl);
+  const displayUnit = converted ? pickedUnit : unit;
+  const displayAmount: ParsedAmount = converted ?? scaledAmount;
   const displayString = formatMeasureAmount(displayAmount);
   // The second figure on the line is whichever one the headline is not:
   //
@@ -103,7 +99,7 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
         text: `${formatMeasureAmount(crossSystem.amount)} ${getUnitDisplay(crossSystem.unit)}`,
         approximate: true,
       };
-  const unitGroup = getUnitGroup(unit);
+  const optionGroups = unitOptions(unit, densityGPerMl);
 
   function startEdit() {
     // Seeded with the decimal and never the glyph: a text input is where someone
@@ -131,6 +127,11 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
     // An unchanged input anchors nothing — see editBaseline. Trimmed, because
     // the input is free text and " 3 " is the same edit as "3".
     //
+    // This guard carries more weight now that a pick can cross the density
+    // boundary: a tablespoon of olive oil displays as 14 g against a true
+    // 13.604, and committing that figure untouched would rescale every line in
+    // the recipe by 2.9%.
+    //
     // A not-yet-collapsed RANGE is the exception: committing its midpoint
     // unchanged is exactly how the user collapses "3-5" to "4", and
     // anchorIngredientAmount records that rangeAnchor even when the scale does
@@ -151,8 +152,12 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
       typed.value > 0 &&
       onAnchor
     ) {
-      const inBaseUnit = convert(typed.value, displayUnit, unit);
-      onAnchor(inBaseUnit);
+      // Back to the unit the recipe states, which is what the scale is derived
+      // against. Null anchors nothing: `convert` would hand back the typed
+      // figure unchanged, and anchoring grams as cups rescales the whole recipe
+      // by the density and the cup constant together.
+      const inBaseUnit = convertWithDensity(typed.value, displayUnit, unit, densityGPerMl);
+      if (inBaseUnit != null) onAnchor(inBaseUnit);
     }
   }
 
@@ -194,7 +199,7 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
       ) : (
         <span>{displayString}</span>
       )}
-      {unitGroup.length > 0 && displayUnit && (
+      {optionGroups.length > 0 && displayUnit && (
         <>
           {" "}
           <select
@@ -203,11 +208,23 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
             className="bg-transparent appearance-none border-0 p-0 underline underline-offset-2 decoration-brand focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand rounded-sm"
             aria-label="unit"
           >
-            {unitGroup.map((u) => (
-              <option key={u} value={u}>
-                {getUnitDisplay(u)}
-              </option>
-            ))}
+            {optionGroups.map((g) => {
+              // `disabled` goes on the options as well as the group: the group
+              // is what a screen reader announces the reason from, and the
+              // options are what a test can read it off.
+              const options = g.units.map((u) => (
+                <option key={u} value={u} disabled={!g.convertible}>
+                  {getUnitDisplay(u)}
+                </option>
+              ));
+              return g.label === null ? (
+                <Fragment key={g.group ?? "ungrouped"}>{options}</Fragment>
+              ) : (
+                <optgroup key={g.label} label={g.label} disabled={!g.convertible}>
+                  {options}
+                </optgroup>
+              );
+            })}
           </select>
         </>
       )}
