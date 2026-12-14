@@ -4,7 +4,11 @@ import {
   parseAmountToken,
   formatParsedAmount,
   convert,
-  getUnitGroup,
+  convertWithDensity,
+  convertParsedAmountWithDensity,
+  convertAmountForDisplay,
+  unitOptions,
+  NO_DENSITY_NOTE,
   getUnitDisplay,
   formatAmount,
   parseYield,
@@ -72,40 +76,220 @@ describe("convert", () => {
     expect(convert(5, "unknown", "cup")).toBe(5);
   });
 
-  it("returns amount unchanged for cross-group conversion", () => {
+  // Kept deliberately. Everything that turns a line into grams asks
+  // `isWeightUnit` positively BECAUSE of this, and `convertWithDensity` is the
+  // sibling that answers null instead — the pair is the point, so the two
+  // semantics are asserted together.
+  it("returns amount unchanged for cross-group conversion, where convertWithDensity declines", () => {
     expect(convert(1, "cup", "oz")).toBe(1);
+    expect(convertWithDensity(1, "cup", "oz", null)).toBeNull();
+    expect(convertWithDensity(1, "cup", "oz", 0.92)).toBeCloseTo(7.68, 2);
   });
 });
 
-describe("getUnitGroup", () => {
-  it("returns all volume units for a volume unit", () => {
-    const group = getUnitGroup("cup");
-    expect(group).toContain("tsp");
-    expect(group).toContain("tbsp");
-    expect(group).toContain("cup");
-    expect(group).toContain("ml");
-    expect(group).toContain("l");
-    expect(group).not.toContain("oz");
+describe("convertWithDensity", () => {
+  it("delegates to convert within a group, with or without a density", () => {
+    expect(convertWithDensity(1, "tbsp", "tsp", null)).toBeCloseTo(3);
+    expect(convertWithDensity(1, "lb", "oz", null)).toBeCloseTo(16);
+    expect(convertWithDensity(1, "cup", "ml", 0.53)).toBeCloseTo(236.59, 1);
   });
 
-  it("returns all weight units for a weight unit", () => {
-    const group = getUnitGroup("oz");
-    expect(group).toContain("oz");
-    expect(group).toContain("lb");
-    expect(group).toContain("g");
-    expect(group).toContain("kg");
-    expect(group).not.toContain("cup");
+  it("converts a volume to a weight through the density", () => {
+    // A cup of all-purpose flour at the catalog's 0.53 g/ml.
+    expect(convertWithDensity(1, "cup", "g", 0.53)).toBeCloseTo(125.39, 2);
+    // A tablespoon of olive oil at 0.92.
+    expect(convertWithDensity(1, "tbsp", "g", 0.92)).toBeCloseTo(13.6, 1);
   });
 
-  it("returns the unit itself for unknown unit", () => {
-    expect(getUnitGroup("unknown")).toEqual(["unknown"]);
+  it("converts a weight to a volume through the density", () => {
+    expect(convertWithDensity(125.39, "g", "cup", 0.53)).toBeCloseTo(1, 4);
+    expect(convertWithDensity(100, "g", "ml", 0.92)).toBeCloseTo(108.7, 1);
+  });
+
+  it("round-trips across the boundary and back", () => {
+    const grams = convertWithDensity(2, "cup", "g", 0.53);
+    expect(grams).not.toBeNull();
+    expect(convertWithDensity(grams!, "g", "cup", 0.53)).toBeCloseTo(2, 10);
+  });
+
+  // The amount is already in the unit asked for, so no density is needed to
+  // say so — and a unitless line ("3-5 cloves garlic") only anchors because of
+  // this, its typed amount being in the same nothing the recipe states.
+  it("is the identity for a unit converted to itself, including no unit at all", () => {
+    expect(convertWithDensity(3, "cup", "cup", null)).toBe(3);
+    expect(convertWithDensity(4, null, null, null)).toBe(4);
+    expect(convertWithDensity(2, "unknown", "unknown", null)).toBe(2);
+  });
+
+  it("declines a cross-group conversion with no usable density", () => {
+    expect(convertWithDensity(1, "cup", "g", null)).toBeNull();
+    // A non-positive or non-finite figure is no density: the column is an
+    // unconstrained numeric and the USDA import skips the zod `.positive()`.
+    expect(convertWithDensity(1, "cup", "g", 0)).toBeNull();
+    expect(convertWithDensity(1, "cup", "g", -0.5)).toBeNull();
+    expect(convertWithDensity(1, "cup", "g", NaN)).toBeNull();
+    expect(convertWithDensity(1, "cup", "g", Infinity)).toBeNull();
+  });
+
+  // A length states the SIZE of one object. No density answers what a piece
+  // that big weighs — that depends on the food's shape — so a density in scope
+  // must not open the boundary for it.
+  it("never crosses a length, however much density it is given", () => {
+    expect(convertWithDensity(2, "inch", "g", 0.95)).toBeNull();
+    expect(convertWithDensity(2, "g", "inch", 0.95)).toBeNull();
+    expect(convertWithDensity(2, "inch", "ml", 0.95)).toBeNull();
+    expect(convertWithDensity(1, "inch", "cm", 0.95)).toBeCloseTo(2.54, 5);
+  });
+
+  it("declines an unknown or missing unit", () => {
+    expect(convertWithDensity(5, "unknown", "cup", 1)).toBeNull();
+    expect(convertWithDensity(5, "cup", "unknown", 1)).toBeNull();
+    expect(convertWithDensity(5, null, "g", 1)).toBeNull();
+    expect(convertWithDensity(5, "cup", null, 1)).toBeNull();
+  });
+});
+
+describe("convertParsedAmountWithDensity", () => {
+  it("converts both ends of a range", () => {
+    const converted = convertParsedAmountWithDensity(
+      { kind: "range", min: 1, max: 2 },
+      "cup",
+      "g",
+      0.53,
+    );
+    expect(converted).toEqual({
+      kind: "range",
+      min: expect.closeTo(125.39, 2),
+      max: expect.closeTo(250.78, 2),
+    });
+  });
+
+  it("declines the whole amount when the units cannot convert", () => {
+    expect(
+      convertParsedAmountWithDensity({ kind: "range", min: 1, max: 2 }, "cup", "g", null),
+    ).toBeNull();
+    expect(convertParsedAmountWithDensity({ kind: "single", value: 1 }, "cup", "g", null)).toBeNull();
+  });
+});
+
+describe("unitOptions", () => {
+  const flatten = (unit: string | null, density: number | null) =>
+    unitOptions(unit, density).flatMap((g) => g.units);
+
+  it("offers a volume line its own group first, then the weights", () => {
+    const groups = unitOptions("cup", 0.53);
+    expect(groups.map((g) => g.group)).toEqual(["volume", "weight"]);
+    expect(groups[0].units).toEqual(["tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal", "ml", "l"]);
+    expect(groups[1].units).toEqual(["oz", "lb", "g", "kg"]);
+    expect(groups.every((g) => g.convertible)).toBe(true);
+  });
+
+  it("offers a weight line its own group first, then the volumes", () => {
+    const groups = unitOptions("g", 0.53);
+    expect(groups.map((g) => g.group)).toEqual(["weight", "volume"]);
+    expect(flatten("g", 0.53)).toContain("cup");
+  });
+
+  it("labels both groups when there are two of them", () => {
+    expect(unitOptions("cup", 0.53).map((g) => g.label)).toEqual(["Volume", "Weight"]);
+    expect(unitOptions("g", 0.53).map((g) => g.label)).toEqual(["Weight", "Volume"]);
+  });
+
+  // The group is still offered, marked unconvertible — the dropdown disables it
+  // rather than dropping it, so a cook learns the catalog has no density for
+  // this food instead of being told nothing.
+  it("still offers the other group with no density, marked and named", () => {
+    const groups = unitOptions("cup", null);
+    expect(groups[1].units).toEqual(["oz", "lb", "g", "kg"]);
+    expect(groups[1].convertible).toBe(false);
+    expect(groups[1].label).toBe(`Weight (${NO_DENSITY_NOTE})`);
+    // The line's own group always converts.
+    expect(groups[0].convertible).toBe(true);
+  });
+
+  it("treats a non-positive density as no density", () => {
+    expect(unitOptions("cup", 0)[1].convertible).toBe(false);
+    expect(unitOptions("cup", -1)[1].convertible).toBe(false);
+    expect(unitOptions("cup", NaN)[1].convertible).toBe(false);
   });
 
   // A dimension can be restated in other dimensions and nothing else: the
-  // editor must not offer to turn 2 inches of ginger into 2 grams.
-  it("returns only length units for a length unit", () => {
-    const group = getUnitGroup("inch");
-    expect(group).toEqual(["mm", "cm", "inch"]);
+  // dropdown must not offer to turn 2 inches of ginger into 2 grams, and a
+  // density in scope must not change that — nothing converts a length.
+  it("offers only length units for a length unit, density or not", () => {
+    for (const density of [null, 0.95]) {
+      const groups = unitOptions("inch", density);
+      expect(groups).toHaveLength(1);
+      expect(groups[0].units).toEqual(["mm", "cm", "inch"]);
+      // One group needs no heading, so the markup stays as it was.
+      expect(groups[0].label).toBeNull();
+      expect(groups[0].convertible).toBe(true);
+    }
+  });
+
+  it("gives an unknown unit a group of itself", () => {
+    expect(unitOptions("unknown", 0.53)).toEqual([
+      { group: null, label: null, units: ["unknown"], convertible: true },
+    ]);
+  });
+
+  it("offers nothing for a line with no unit", () => {
+    expect(unitOptions(null, 0.53)).toEqual([]);
+  });
+});
+
+describe("convertAmountForDisplay", () => {
+  const single = (value: number) => ({ kind: "single", value }) as const;
+
+  // The case exists to show the recipe's own figure, so it must not go through
+  // a multiply and a divide by the same constant and land back only by luck.
+  it("returns the amount untouched in the unit it is already in", () => {
+    const a = single(0.25);
+    expect(convertAmountForDisplay(a, "cup", "cup", null)).toBe(a);
+    expect(convertAmountForDisplay(single(2.7), "tbsp", "tbsp", null)).toEqual(single(2.7));
+  });
+
+  it("reads a same-group conversion onto the measuring sizes, as before", () => {
+    // 45 ml IS 3.0433 tbsp, and no kitchen measures that.
+    expect(convertAmountForDisplay(single(45), "ml", "tbsp", null)).toEqual(single(3));
+  });
+
+  // The glyph is the whole reason the snap runs before the rounding: 1.6667
+  // prints as "1⅔", where 1.7 prints as itself.
+  it("keeps a cross-group reading that lands on a measuring size unrounded", () => {
+    const read = convertAmountForDisplay(single(200), "g", "cup", 0.53);
+    expect(read?.kind).toBe("single");
+    expect(read && read.kind === "single" ? read.value : null).toBeCloseTo(1.6667, 3);
+    expect(formatMeasureAmount(read!)).toBe("1⅔");
+  });
+
+  it("glance-rounds a cross-group reading in a unit with no measuring sizes", () => {
+    // 1 cup of flour is 125.39 g; 1 tbsp of olive oil is 13.604 g.
+    expect(convertAmountForDisplay(single(1), "cup", "g", 0.53)).toEqual(single(125));
+    expect(convertAmountForDisplay(single(1), "tbsp", "g", 0.92)).toEqual(single(14));
+    // Below ten it keeps one decimal: a teaspoon of cumin seed at 0.42.
+    expect(convertAmountForDisplay(single(1), "tsp", "g", 0.42)).toEqual(single(2.1));
+  });
+
+  // Decision: the scoop cap governs the AUTOMATIC reading only. A unit asked
+  // for by hand is answered in that unit, so 200 g of flour in tablespoons is
+  // the 25½ it really is rather than a rounded 26.
+  it("snaps a hand-picked cross-group reading whatever the scoop count", () => {
+    expect(convertAmountForDisplay(single(200), "g", "tbsp", 0.53)).toEqual(single(25.5));
+  });
+
+  it("reads both ends of a range", () => {
+    expect(convertAmountForDisplay({ kind: "range", min: 1, max: 2 }, "cup", "g", 0.53)).toEqual({
+      kind: "range",
+      min: 125,
+      max: 251,
+    });
+  });
+
+  it("declines what cannot convert, so the caller can fall back", () => {
+    expect(convertAmountForDisplay(single(1), "cup", "g", null)).toBeNull();
+    expect(convertAmountForDisplay(single(2), "inch", "g", 0.95)).toBeNull();
+    expect(convertAmountForDisplay(single(2), "unknown", "g", 0.95)).toBeNull();
   });
 });
 

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { ScalableRecipe, formatScaledIngredient } from "@/lib/ScalableRecipe";
 import {
+  ingredientFixtures,
   makeIngredientLines,
+  makeMatchedIngredient,
   makeScalableRecipe,
   scalableBaseIngredients,
   weighedYieldColumns,
@@ -86,6 +88,42 @@ describe("ScalableRecipe — construction", () => {
     expect(() => {
       (r.state as { ingredientScale: number }).ingredientScale = 99;
     }).toThrow();
+  });
+});
+
+// The density is what lets a line be restated across the volume/weight
+// boundary, and it reaches the dropdown on the line itself rather than as a
+// prop — so what the constructor reads off the hydrated entity is the whole
+// wiring.
+describe("ScalableRecipe — the density a line carries", () => {
+  const flour = ingredientFixtures[1];
+  const onion = ingredientFixtures[4];
+
+  const withLines = (...lines: Parameters<typeof makeIngredientLines>[0]) =>
+    makeScalableRecipe({ ingredients: makeIngredientLines(lines) });
+
+  it("takes a matched line's density from its catalog row", () => {
+    expect(flour.density_g_per_ml).toBe(0.53);
+    const r = withLines(makeMatchedIngredient("2 cups flour", flour));
+    expect(r.ingredients[0].densityGPerMl).toBe(0.53);
+  });
+
+  it("is null for an unmatched line", () => {
+    expect(withLines("2 cups flour").ingredients[0].densityGPerMl).toBeNull();
+  });
+
+  it("is null for a line matched to a row the catalog has no density for", () => {
+    expect(onion.density_g_per_ml).toBeNull();
+    const r = withLines(makeMatchedIngredient("1 onion, diced", onion));
+    expect(r.ingredients[0].densityGPerMl).toBeNull();
+  });
+
+  // It belongs to the food, not to the amount, so nothing about scaling or
+  // anchoring touches it.
+  it("survives scaling and anchoring", () => {
+    const r = withLines(makeMatchedIngredient("2 cups flour", flour));
+    expect(r.scalePortionsTo(8).ingredients[0].densityGPerMl).toBe(0.53);
+    expect(r.anchorIngredientAmount(0, 3).ingredients[0].densityGPerMl).toBe(0.53);
   });
 });
 

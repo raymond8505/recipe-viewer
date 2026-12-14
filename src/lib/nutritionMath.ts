@@ -6,8 +6,8 @@
 
 import {
   convert,
+  convertWithDensity,
   isLengthUnit,
-  isVolumeUnit,
   isWeightUnit,
   roundDecimal,
   unitKeyForAlias,
@@ -77,12 +77,18 @@ export type LineComputation =
   | { kind: "excluded"; reason: ExclusionReason };
 
 /**
- * Convert a parsed quantity + unit to grams. Weight units convert directly;
- * volume units convert to ml then multiply by the ingredient's density.
- * Returns null when the line can't be converted: no quantity, no unit
- * (count lines like "2 eggs"), a volume unit without a density, or a unit
- * that measures neither (a dimension — "2-inch piece ginger" states a size,
- * and what that weighs depends on the food).
+ * What a parsed quantity + unit weighs — the nutrition math's name for a
+ * conversion into grams, which `convertWithDensity` performs: a weight converts
+ * on its own, a volume through the ingredient's density.
+ *
+ * Returns null when the line can't be converted: no quantity, no unit (count
+ * lines like "2 eggs"), a volume unit without a usable density, or a unit that
+ * measures neither (a dimension — "2-inch piece ginger" states a size, and what
+ * that weighs depends on the food). A density of 0 or less is no density: the
+ * column is unconstrained and the USDA import does not pass through the zod
+ * `.positive()`, and a line weighing exactly nothing would satisfy
+ * `fullyCovered` with a total nobody can trace — the 0-gram answer belongs to a
+ * curator's `estimated_grams` alone (see nutrition.md).
  *
  * `quantity` for parsed ranges is the midpoint (normalization stores
  * (min+max)/2), so totals inherit that approximation.
@@ -92,15 +98,8 @@ export function gramsForLine(
   unit: string | null,
   densityGPerMl: number | null,
 ): number | null {
-  if (quantity == null || unit == null) return null;
-  if (isVolumeUnit(unit)) {
-    if (densityGPerMl == null) return null;
-    return convert(quantity, unit, "ml") * densityGPerMl;
-  }
-  // Asked positively: `convert` hands back its input unchanged across unit
-  // groups, so anything else would weigh its own number in grams.
-  if (!isWeightUnit(unit)) return null;
-  return convert(quantity, unit, "g");
+  if (quantity == null) return null;
+  return convertWithDensity(quantity, unit, "g", densityGPerMl);
 }
 
 const PAREN_RE = /\(([^)]*)\)/g;

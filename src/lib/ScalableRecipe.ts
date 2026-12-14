@@ -64,6 +64,15 @@ export interface ScaledIngredient {
   unit: string | null;
   /** Pass-through from parsed.rest; falls back to the raw string when unparseable. */
   rest: string;
+  /**
+   * The matched catalog row's density, which is the one input that lets this
+   * line be restated across the volume/weight boundary — `unitOptions` and
+   * `convertAmountForDisplay` both take it. Null when the line is unmatched,
+   * when the catalog row has no density, or on a drafted line with no row yet
+   * (a re-scrape under review), and each of those means the same thing to a
+   * reader: offer this line's own group and nothing across the boundary.
+   */
+  densityGPerMl: number | null;
 }
 
 /** One ingredient group's scaled lines; `heading` is null for the nameless group. */
@@ -106,6 +115,7 @@ interface InternalEntry {
   group?: string;
   text: string;
   parsed: ParsedIngredient | null;
+  densityGPerMl: number | null;
 }
 
 /**
@@ -158,6 +168,9 @@ export class ScalableRecipe {
           group: group.name,
           text: ing.raw_text,
           parsed: parseIngredient(ing.raw_text),
+          // A number, so the catalog row itself stays out of this module and
+          // out of every component the line reaches.
+          densityGPerMl: ing.ingredient?.density_g_per_ml ?? null,
         });
       }
     }
@@ -251,6 +264,7 @@ export class ScalableRecipe {
         scaledAmount: baseAmount ? scaleParsedAmount(baseAmount, scale) : null,
         unit: entry.parsed?.unit ?? null,
         rest: entry.parsed?.rest ?? entry.text,
+        densityGPerMl: entry.densityGPerMl,
       };
     });
   }
