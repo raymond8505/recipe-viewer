@@ -10,7 +10,7 @@ Every claim names its source (PR number, file, or doc) so the deck can be checke
 
 Audience facts that shaped it: already deep in agentic workflows; shares Next.js/React/TS, Storybook,
 Vitest/RTL/Playwright with this project; differs on styled-components (this app is Tailwind on shadcn),
-Figma→tokens pipeline, monorepo with published packages, and Vercel hosting.
+the Figma→tokens pipeline, and Vercel hosting.
 
 Eleven slides. Timing guide: slides 1, 4, 7, 8, 10, 11 ≈ 1 min each; the rest ≈ 30 s. Video 1 min.
 Total ≈ 9.5 min, questions after slide 11.
@@ -75,7 +75,7 @@ Total ≈ 9.5 min, questions after slide 11.
 **On slide**
 - Same shelf: Next.js · React · TypeScript · Storybook (+ addon-mcp) · Vitest + Testing Library · Playwright (in pr-video, the separate video pipeline)
 - Different shelf: Tailwind on shadcn primitives, tokens hand-rolled in `globals.css` · Postgres on Supabase + pgvector · Gemini (embeddings, Flash-Lite structured output) · LangGraph · Docker on a VPS, with GitHub Actions CI that mirrors Vercel's per-PR previews
-- Where we differ: styled-components vs Tailwind on shadcn · Figma→tokens vs hand-rolled tokens · published packages vs one app
+- Where we differ: styled-components vs Tailwind on shadcn · Figma→tokens vs hand-rolled tokens
 
 **Notes**
 - *Overlap:* the component layer would feel familiar. shadcn primitives in `src/components/ui/`, feature
