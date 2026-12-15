@@ -77,6 +77,9 @@ Closing frame: the grid with the search results. No end card yet (imagery is a l
 ## Direction notes (go in the PR description that keys the run)
 
 - Use the recipe the agent creates live on recording day; publish it so anonymous surfaces show it.
+- H1a → H1b is one coin with two sides: the agent writes the recipe through MCP, then the human opens the
+  same recipe in RecipeDetail, where the editor could change it. Same capability, two users; cut so the
+  tool result's URL and the RecipeDetail page read as the same object.
 - No caption overlay over the video.
 - Tablet-width viewport for H2; default desktop for the rest.
 - Prefer `.first()` on selectors; the app has no test ids (accessible selectors only).

@@ -9,11 +9,11 @@ Speaker notes follow the dev-log entry shape so each slide is one decision arc:
 Every claim names its source (PR number, file, or doc) so the deck can be checked.
 
 Audience facts that shaped it: already deep in agentic workflows; shares Next.js/React/TS, Storybook,
-Vitest/RTL/Playwright with this project; differs on Figma→tokens pipeline, headless CMS, monorepo with
-published packages, and Vercel hosting.
+Vitest/RTL/Playwright with this project; differs on styled-components (this app is Tailwind on shadcn),
+Figma→tokens pipeline, monorepo with published packages, and Vercel hosting.
 
-Eleven slides. Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 1 min.
-Total ≈ 9 min, leaving room for questions after slide 11.
+Eleven slides. Timing guide: slides 1, 4, 7, 8, 10, 11 ≈ 1 min each; the rest ≈ 30 s. Video 1 min.
+Total ≈ 9.5 min, questions after slide 11.
 
 ---
 
@@ -44,20 +44,46 @@ Total ≈ 9 min, leaving room for questions after slide 11.
 - Three movements: ask the agent → cook it → trust the numbers.
 - Tease: the video came out of pr-video, a separate app, not a screen recorder. Slide 11.
 - Everything in it is real production data. The chat segments are Claude Desktop talking to the app's own
-  MCP server.
+  MCP server. Watch for the coin with two sides: the agent writes the recipe through MCP, and the human
+  sees and could edit the same recipe in RecipeDetail. Same capability, two users.
 
-## 3. The stack, and where it overlaps yours
+## 3. What a recipe app has to get right
 
 **On slide**
-- Same shelf: Next.js 16.3 · React 18 · TypeScript · Tailwind 4 · shadcn (radix-nova) · Storybook 10 (+ addon-mcp) · Vitest + Testing Library · Playwright (in pr-video, the separate video pipeline)
-- Different shelf: Postgres on Supabase + pgvector · Gemini (embeddings, Flash-Lite structured output) · LangGraph · Docker on a VPS, with GitHub Actions CI that mirrors Vercel's per-PR previews
-- Where we differ: hand-rolled tokens in `globals.css` vs Figma→tokens · one app vs published packages
+- Authoring: structured ingredients, grouped steps with times, yields, and nutrition, without a spreadsheet.
+- In the kitchen, on a touch device: scale by portions or pin one ingredient and scale around it · convert between units and read amounts in familiar measures · labelled timers pulled from the steps · notes while cooking · a shopping list across a meal.
+- The agent takes the authoring side, cooking mode takes the kitchen side, and one data model has to serve both.
+
+**Notes**
+- *Authoring:* the drudgery list from the README's "Why this exists": write the ingredients down in a
+  structure, give the steps their times, set the yield, know the macros without filling a spreadsheet per
+  recipe or curating an ingredient database by hand. That is the side the agent and the normalization
+  pipeline take over (slides 6 and 8).
+- *Kitchen:* the app is used on a tablet or phone with wet hands, so 44 px targets, no hover, bold
+  affordances (`.claude/docs/cooking-mode.md`). Scaling is by portions, or tap an amount and type what
+  you actually have and the whole recipe re-anchors to it. The unit is an inline picker with the other
+  system's reading beside it, and amounts read like a measuring set (slide 9). Timers are seeded, paused,
+  from every step that has a name and a duration (`stepTimers` in `CookingMode.tsx`); the companion skill
+  teaches the agent to write steps that carry them. Cooking notes are one small login-only feature of
+  cooking mode: jot what to change next time, and the agent reads it when you iterate (agent-read-only,
+  #25). Tapping ingredients builds a shopping list across a meal session of several recipes.
+- *Point:* these are specific problems, not generic CRUD. Every decision in the rest of the deck is in
+  service of one of them.
+
+## 4. The stack, and where it overlaps yours
+
+**On slide**
+- Same shelf: Next.js · React · TypeScript · Storybook (+ addon-mcp) · Vitest + Testing Library · Playwright (in pr-video, the separate video pipeline)
+- Different shelf: Tailwind on shadcn primitives, tokens hand-rolled in `globals.css` · Postgres on Supabase + pgvector · Gemini (embeddings, Flash-Lite structured output) · LangGraph · Docker on a VPS, with GitHub Actions CI that mirrors Vercel's per-PR previews
+- Where we differ: styled-components vs Tailwind on shadcn · Figma→tokens vs hand-rolled tokens · published packages vs one app
 
 **Notes**
 - *Overlap:* the component layer would feel familiar. shadcn primitives in `src/components/ui/`, feature
   components compose them, Storybook is the visual doc, vitest holds the assertions
   (`.claude/docs/storybook.md`: "if removing a play() makes the story less visually informative, keep it;
   if it only makes it less tested, delete it").
+- *Styling:* you are on styled-components; this app is Tailwind utility classes over shadcn primitives,
+  with the tokens in `globals.css`. The component boundary is the same shape, the styling layer isn't.
 - *Tokens, honestly:* `src/app/globals.css` is the whole design system. Decisions worth naming: the warm
   neutral remap of the entire `gray-*` scale to stone oklch literals in a plain `@theme` block (moving it to
   `@theme inline` breaks it silently); the radius scale flattened so every `rounded-*` is 2px and only
@@ -72,9 +98,9 @@ Total ≈ 9 min, leaving room for questions after slide 11.
   Vercel uses" (PR #22). Tradeoff: I own the deploy flakiness in exchange for a shared production
   Supabase and zero platform bill.
 - *Database:* Postgres on Supabase. Recipes are rows with typed columns; pgvector holds the embeddings
-  behind semantic search and ingredient matching. Why columns and not a document is slide 4.
+  behind semantic search and ingredient matching. Why columns and not a document is slide 5.
 
-## 4. Decision: Schema.org is an edge, columns are the truth
+## 5. Decision: Schema.org is an edge, columns are the truth
 
 **On slide**
 - Schema.org Recipe is the standard the web already speaks: search engines require it for rich snippets, so every recipe site, scraper and agent already produces and consumes it.
@@ -98,13 +124,13 @@ Total ≈ 9 min, leaving room for questions after slide 11.
 - *Hindsight:* should have started with columns. And a rule I now carry everywhere: "stored shapes aren't
   contracts". When a row holds an odd shape, find the writer, don't widen the edge.
 
-## 5. Decision: the app is an MCP server
+## 6. Decision: the app is an MCP server
 
 **On slide**
 - 14 tools over JSON-RPC at `/api/mcp/server`: recipes (8), ingredient catalog (5), `get_token`.
-- The MCP server is an API wrapper whose interface mirrors the UI: a chat and the editor reach the same repo layer, so both inputs get the same validation and sanitization.
+- MCP and the RecipeDetail editor are two sides of one coin: the same capability built for two users, an agent and a human. Both reach the same repo layer, so both get the same validation and sanitization.
 - Two front doors for creating a recipe (#92): `create_recipe_detailed` for editors, `create_recipe_from_schema` for "here is a page's JSON-LD".
-- `cookingNotes` is a login-gated field: written at the stove, read by the agent when iterating on the recipe (#25). Agents can't write it: strip and warn, don't reject.
+- A companion skill rides with the server: how to write timed, labelled steps, settle an amount by consensus, and when to create a catalog ingredient. Tools stay thin; the skill carries the opinions.
 - Lesson from the first week: tool *names* anchor model behavior.
 
 **Notes**
@@ -112,27 +138,29 @@ Total ≈ 9 min, leaving room for questions after slide 11.
   The model, reading "insert", reached for raw SQL on every update and bypassed the embedding side effects.
   Dev log, March 2026: renamed to `upsert_recipe`, rewrote the description to surface side effects and name
   the anti-pattern. "Tool definitions are read at the moment of decision; memory rules aren't."
-- *Decision (one layer):* every tool is a thin mapping onto the repo functions the UI's API routes call
-  (`createRecipeRow`, `updateRecipeRow`, the upload route). Zod validates both inputs, the nutrition key is
-  stripped on every write whichever door it came through, and normalization is scheduled in the repo
-  layer, so a chat-created recipe gets exactly the treatment a typed one does.
+- *Decision (two sides, one layer):* the editor and the MCP tools are the same capability with two front
+  ends, one for a human and one for an agent. Every tool is a thin mapping onto the repo functions the
+  UI's API routes call (`createRecipeRow`, `updateRecipeRow`, the upload route). Zod validates both
+  inputs, the nutrition key is stripped on every write whichever door it came through, and normalization
+  is scheduled in the repo layer, so a chat-created recipe gets exactly the treatment a typed one does.
+- *Decision (companion skill):* the tool descriptions are the API, but the house style lives in a skill
+  the agent loads alongside the server: how to write steps so timers fall out of them, how to settle an
+  amount or a gram weight by consensus, when to create a catalog ingredient (README: "Companion skill
+  instructs your agent how to extract timed steps and create labelled timers from instructions").
+  Putting that in the tool descriptions would bloat every call; putting it in a skill keeps the tools
+  thin and lets the opinions change without a deploy.
 - *Decision (two doors):* `create_recipe_detailed` assumes the caller knows the app's internals (the wrapper
   object, QuantitativeValue yields, HowToSection objects, ~1,500 characters of rules). A small model handed a
   page's JSON-LD can't produce that payload and each failure costs a round trip. Loosening the rich tool
   would make one tool mean two things. So: a second tool whose arguments *are* a Schema.org Recipe, shapes
   settled against real bbcgoodfood JSON-LD. It is a mapping onto the same `createRecipeRow`, not a second
   implementation.
-- *Decision (cookingNotes):* cooking notes are the iteration interface. You write them in cooking mode
-  with the dish in front of you (login-gated, so they are yours), and the agent reads them the next time
-  you ask it to revise the recipe. Agents shouldn't overwrite them. Rejecting the whole call when a model
-  includes the field in a full schema is hostile, so it is stripped with a warning in the response, and
-  clearing gets its own explicitly scoped tool.
 - *Outcome:* the recipe in the video was created from a chat; its image was uploaded by the agent through
   `upload_recipe_image`.
 - *Hindsight:* descriptions are the API. The repo now has an MCP skill whose rule is "references to code
   must be live".
 
-## 6. Auth: the problems Auth0 solves, and how I solved them here
+## 7. Auth: the problems Auth0 solves, and how I solved them here
 
 **On slide** (table)
 
@@ -174,7 +202,7 @@ Total ≈ 9 min, leaving room for questions after slide 11.
   can let an agent write API routes.
 - *Hindsight:* writing an authorization server teaches you exactly what you'd pay someone else for.
 
-## 7. Decision: let a state machine do the data massaging
+## 8. Decision: let a state machine do the data massaging
 
 **On slide**
 - "Accurately track recipes in detail" means every ingredient line becomes a catalog row with grams.
@@ -209,7 +237,7 @@ Total ≈ 9 min, leaving room for questions after slide 11.
   candidates, so normalization is now human-in-the-loop and never bulk-run. The graph was right; the
   constants weren't.
 
-## 8. Decision: amounts read like a measuring set
+## 9. Decision: amounts read like a measuring set
 
 **On slide**
 - A cook works from a fixed set of measures, and precision is rarely the point: ½ cup, not 0.47 cup.
@@ -228,13 +256,14 @@ Total ≈ 9 min, leaving room for questions after slide 11.
 - *Hindsight:* this came in month nine. It should have come in month two; it's the kind of detail an agent
   will never propose unprompted because it's a kitchen fact, not a code fact.
 
-## 9. How the repo is set up for agents
+## 10. How the repo is set up for agents
 
 **On slide**
 - `CLAUDE.md` is an *index*: repo-wide conventions, then "read the doc when the trigger fires" → `.claude/docs/*` (cooking mode, timers, recipe schema, api routes, data layer, nutrition, styling, storybook, fixtures, deployment, testing, parallel checkouts).
-- Guardrails as tests: the route-policy gate; `Assert<Assignable<…>>` pins in source; husky pre-push runs the whole suite.
-- Reasoning lives in the PR body: "Why this approach / Why this behavior / Why here / Why now".
-- Stacked review branches; parallel checkouts with per-checkout ports; CodeGraph instead of grep loops (#8); Storybook MCP addon (#3).
+- Guardrails as tests: the route-policy gate; `Assert<Assignable<…>>` pins in source.
+- Parallel checkouts with per-checkout ports: the same pattern I use at Okta (the TypeScript-in-tests follow-up ran in its own checkout).
+- `@storybook/addon-mcp` (#3): the agent reads your stories. Story-vs-test discipline: Storybook = visual doc, vitest = assertions.
+- CodeGraph MCP (#8): callers / callees / impact instead of grep and cat when building context.
 
 **Notes**
 - *Trigger:* an agent re-derives the codebase every session. Anything it has to rediscover, it will
@@ -242,30 +271,21 @@ Total ≈ 9 min, leaving room for questions after slide 11.
 - *Decision (index + triggers):* the top-level file holds only rules that constrain any file you might open;
   everything scoped to a subsystem is a one-line trigger pointing at a doc, read when the trigger fires,
   not before. Keeps the always-loaded context small and the subsystem contracts complete.
-- *Decision (PR bodies as the dev log):* every PR body answers why this approach, why this behavior, why
-  here, why now. Those sections are why this deck exists: the slides are quotes from #17, #22, #25, #27,
-  #42, #43, #92 rearranged. Show one: #42's failure-asymmetry paragraph.
 - *Decision (guardrails as tests):* the route-policy registry fails the build on an unlisted route;
   `Assert<Assignable<>>` pins a hand-mirrored type union in source (tsconfig excludes tests, so an assertion
   in a test file checks nothing, learned in #76 review).
-- *Decision (CodeGraph, #8):* "the codebase has enough cross-file structure that grep/Read loops are no
-  longer the fastest way to navigate". Config committed, 2MB index ignored.
+- *Decision (parallel checkouts):* each checkout gets its own ports and env
+  (`.claude/docs/parallel-checkouts.md`), so two agent sessions work two branches at once without
+  stepping on each other. Same pattern as at Okta: the TypeScript-in-tests follow-up branch lived in a
+  second checkout while the main one kept moving.
+- *Decision (Storybook addon, #3):* your design system already has the stories; the agent can open them,
+  which is how the component rules in `.claude/docs/storybook.md` got enforced.
+- *Decision (CodeGraph, #8):* the win isn't speed, it's context. Callers, callees and impact answer "what
+  does this touch" in one call, where grep and cat loops dump whole files into the context window to find
+  out (#8: "grep/Read loops are no longer the fastest way to navigate"). Config committed, 2MB index
+  ignored.
 - *Hindsight:* the rules that stuck are the ones with the incident attached ("PR #26 review", "PR #76
   review"). A rule without its story gets argued with.
-
-## 10. Devtools worth stealing
-
-**On slide**
-- `@storybook/addon-mcp`: the agent reads your stories. Story-vs-test discipline: Storybook = visual doc, vitest = assertions.
-- CodeGraph MCP: callers / callees / impact in sub-millisecond reads.
-- husky pre-push runs the full suite.
-
-**Notes**
-- Dwell on the Storybook addon: your design system already has the stories; the agent can open them,
-  which is how the component rules in `.claude/docs/storybook.md` got enforced.
-- CodeGraph replaced grep/Read loops once the codebase had enough cross-file structure (#8).
-- The pre-push hook is the last guardrail before CI: the whole suite, route-policy gate included, runs
-  before a push lands.
 
 ## 11. App code → marketing asset
 

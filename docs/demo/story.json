@@ -1,6 +1,6 @@
 {
   "direction": {
-    "notes": "Use the recipe created live through the agent on recording day (a weeknight miso-ginger noodle bowl, four servings), published so anonymous pages show it. Record H2 at a tablet-width viewport, the rest at desktop. Accessible selectors only, prefer .first(). Preview is a local dev server on production data so the nutrition breakdown is reachable without a login step.",
+    "notes": "Use the recipe created live through the agent on recording day (a weeknight miso-ginger noodle bowl, four servings), published so anonymous pages show it. Record H2 at a tablet-width viewport, the rest at desktop. Accessible selectors only, prefer .first(). Preview is a local dev server on production data so the nutrition breakdown is reachable without a login step. H1a into H1b is one coin with two sides: the agent writes the recipe through MCP, then the human opens the same recipe in RecipeDetail where the editor could change it; same capability, two users, so the tool result URL and the RecipeDetail page should read as the same object.",
     "overlay": false
   },
   "highlights": [
