@@ -1,0 +1,123 @@
+{
+  "direction": {
+    "notes": "Use the recipe created live through the agent on recording day (a weeknight miso-ginger noodle bowl, four servings), published so anonymous pages show it. Record H2 at a tablet-width viewport, the rest at desktop. Accessible selectors only, prefer .first(). Preview is a local dev server on production data so the nutrition breakdown is reachable without a login step.",
+    "overlay": false
+  },
+  "highlights": [
+    {
+      "type": "feature",
+      "title": "Ask the agent",
+      "plainSummary": "A user describes a recipe idea in Claude Desktop and the agent creates the structured recipe in the catalog through the app's MCP server.",
+      "demoIntent": "EXTERNAL CLIP (hand-recorded Claude Desktop). Type the idea, watch the agent call create_recipe_detailed and return the recipe URL.",
+      "beats": [
+        {
+          "key": "b1",
+          "action": "Type the idea into Claude: a weeknight miso-ginger noodle bowl, four servings, under thirty minutes",
+          "narration": "Start with the idea, not the spreadsheet."
+        },
+        {
+          "key": "b2",
+          "action": "Claude replies with the plan and calls create_recipe_detailed; the result shows the new recipe's URL",
+          "narration": "Your agent writes the recipe straight into your catalog."
+        }
+      ]
+    },
+    {
+      "type": "feature",
+      "title": "See it in the app",
+      "plainSummary": "The agent-created recipe appears in the grid and opens as a structured recipe with grouped ingredients, timed steps, servings and a populated nutrition panel.",
+      "demoIntent": "Open the home grid, find the new recipe card, open its detail page, scroll to the nutrition panel.",
+      "beats": [
+        {
+          "key": "b1",
+          "action": "Open the recipe grid; the new recipe card is present without an image yet",
+          "narration": "And there it is, already in your collection."
+        },
+        {
+          "key": "b2",
+          "action": "Open the recipe detail page: grouped ingredients, numbered steps with times, servings",
+          "narration": "Ingredients grouped, steps timed, servings set. Structure, not a wall of text."
+        },
+        {
+          "key": "b3",
+          "action": "Scroll to the nutrition panel, already populated",
+          "narration": "Nutrition is already worked out, line by line."
+        }
+      ]
+    },
+    {
+      "type": "feature",
+      "title": "The agent takes the photo",
+      "plainSummary": "The user asks the agent for a photo; the agent uploads a generated image through upload_recipe_image and the recipe card shows it.",
+      "demoIntent": "EXTERNAL CLIP (hand-recorded Claude Desktop plus a browser refresh). Ask for a photo, watch upload_recipe_image run, refresh the grid to show the image.",
+      "beats": [
+        {
+          "key": "b1",
+          "action": "In Claude, ask for a photo; Claude calls upload_recipe_image with a generated image",
+          "narration": "Ask for a photo, and the agent handles that too."
+        },
+        {
+          "key": "b2",
+          "action": "Refresh the browser; the recipe card now shows the image",
+          "narration": "Now it looks as good as it sounds."
+        }
+      ]
+    },
+    {
+      "type": "feature",
+      "title": "Cook it",
+      "plainSummary": "Cooking Mode presents the recipe with touch-first targets, scales servings into measuring-set readings, starts a step's timer in the ribbon, and adds a second recipe to the meal.",
+      "demoIntent": "At a tablet-width viewport, enter Cooking Mode from the recipe detail, change servings from 4 to 3, start a step timer, then search for and add a side dish via MealSearch.",
+      "beats": [
+        {
+          "key": "b1",
+          "action": "Tap Cook on the recipe detail; Cooking Mode opens with large steps and tap targets",
+          "narration": "Cooking Mode is built for a counter, not a desk."
+        },
+        {
+          "key": "b2",
+          "action": "Change servings from 4 to 3; amounts re-read as measuring-set sizes rather than decimals",
+          "narration": "Scale it, and the amounts read like your measuring cups."
+        },
+        {
+          "key": "b3",
+          "action": "Tap a step's timer; it starts in the timer ribbon",
+          "narration": "Timers live right where the steps are."
+        },
+        {
+          "key": "b4",
+          "action": "Search for a side dish in the meal search and add it; a second meal tab appears",
+          "narration": "Add a side, and the whole meal cooks together."
+        }
+      ]
+    },
+    {
+      "type": "feature",
+      "title": "Trust the numbers",
+      "plainSummary": "Amounts flip between measuring systems, each ingredient line is matched to a USDA-backed catalog row, the Nutrition Facts label is per serving, and search matches on ingredients as well as keywords.",
+      "demoIntent": "On the recipe detail, flip an amount's hint to the other measuring system, open the nutrition breakdown to show per-line catalog matches with source badges, show the Nutrition Facts label, then return to the grid and search for something with miso.",
+      "beats": [
+        {
+          "key": "b1",
+          "action": "On the recipe detail, tap an amount; the hint flips to the other measuring system",
+          "narration": "Every amount can speak metric or imperial."
+        },
+        {
+          "key": "b2",
+          "action": "Open the nutrition breakdown; each ingredient line shows its catalog match and USDA source badge",
+          "narration": "Each ingredient is matched to real food data, not guessed."
+        },
+        {
+          "key": "b3",
+          "action": "Show the Nutrition Facts label per serving",
+          "narration": "So the label is one you can actually trust."
+        },
+        {
+          "key": "b4",
+          "action": "Return to the grid and search for something with miso; results carry ingredient-match badges",
+          "narration": "And search understands food, not just keywords."
+        }
+      ]
+    }
+  ]
+}
