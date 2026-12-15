@@ -67,7 +67,7 @@
       "type": "feature",
       "title": "Cook it",
       "plainSummary": "Cooking Mode presents the recipe with touch-first targets, scales servings into measuring-set readings, starts a step's timer in the ribbon, and adds a second recipe to the meal.",
-      "demoIntent": "At a tablet-width viewport, enter Cooking Mode from the recipe detail, change servings from 4 to 3, start a step timer, then search for and add a side dish via MealSearch.",
+      "demoIntent": "At a tablet-width viewport, enter Cooking Mode from the recipe detail, change servings from 4 to 3 with the stepper, tap one of the paused step timers in the ribbon to start it, then search for and add a side dish via MealSearch.",
       "beats": [
         {
           "key": "b1",
@@ -81,8 +81,8 @@
         },
         {
           "key": "b3",
-          "action": "Tap a step's timer; it starts in the timer ribbon",
-          "narration": "Timers live right where the steps are."
+          "action": "The timed steps are already waiting as paused timers in the ribbon; tap one to start it",
+          "narration": "Every timed step is already a timer. Tap to start."
         },
         {
           "key": "b4",
@@ -95,12 +95,12 @@
       "type": "feature",
       "title": "Trust the numbers",
       "plainSummary": "Amounts flip between measuring systems, each ingredient line is matched to a USDA-backed catalog row, the Nutrition Facts label is per serving, and search matches on ingredients as well as keywords.",
-      "demoIntent": "On the recipe detail, flip an amount's hint to the other measuring system, open the nutrition breakdown to show per-line catalog matches with source badges, show the Nutrition Facts label, then return to the grid and search for something with miso.",
+      "demoIntent": "On the recipe detail, change an ingredient's unit with its inline unit picker so the other system's reading shows beside it, open the nutrition breakdown to show per-line catalog matches with source badges, switch the nutrition panel to Full label, then return to the grid and search for something with miso.",
       "beats": [
         {
           "key": "b1",
-          "action": "On the recipe detail, tap an amount; the hint flips to the other measuring system",
-          "narration": "Every amount can speak metric or imperial."
+          "action": "On the recipe detail, pick a different unit from an ingredient's inline unit picker; the approximate reading in the other system sits beside it",
+          "narration": "Every amount speaks metric and imperial."
         },
         {
           "key": "b2",
@@ -109,7 +109,7 @@
         },
         {
           "key": "b3",
-          "action": "Show the Nutrition Facts label per serving",
+          "action": "In the nutrition panel, switch the Summary / Full label control to Full label: the Nutrition Facts label per serving",
           "narration": "So the label is one you can actually trust."
         },
         {

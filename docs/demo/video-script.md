@@ -60,16 +60,16 @@ Claude Desktop, the Recipe Viewer MCP connector already authorized.
 |---|---|---|
 | 1 | From RecipeDetail, tap "Cook"; Cooking Mode opens: big steps, big targets. | Cooking Mode is built for a counter, not a desk. |
 | 2 | Change servings from 4 to 3; amounts re-read as measuring-set sizes (½ cup, ¾ tsp), not decimals. | Scale it, and the amounts read like your measuring cups. |
-| 3 | Tap a step's timer; it starts in the timer ribbon. | Timers live right where the steps are. |
+| 3 | The timed steps are already waiting as paused timers in the ribbon; tap one to start it. | Every timed step is already a timer. Tap to start. |
 | 4 | Search for a side dish in MealSearch and add it; a second meal tab appears, timers share one place. | Add a side, and the whole meal cooks together. |
 
 ### H3 — Trust the numbers (Playwright, 4 beats)
 
 | # | On screen | Max says |
 |---|---|---|
-| 1 | Back on RecipeDetail, tap an amount: the hint flips to the other measuring system (grams ↔ cups). | Every amount can speak metric or imperial. |
+| 1 | Back on RecipeDetail, pick a different unit from an ingredient's inline unit picker (g → oz); the approximate reading in the other system sits beside it. | Every amount speaks metric and imperial. |
 | 2 | Open the nutrition breakdown: each ingredient line matched to a catalog row with its USDA source badge. | Each ingredient is matched to real food data, not guessed. |
-| 3 | The Nutrition Facts label, per serving. | So the label is one you can actually trust. |
+| 3 | In the nutrition panel, switch Summary → Full label: the Nutrition Facts label, per serving. | So the label is one you can actually trust. |
 | 4 | Return to the grid; search "something with miso"; results carry ingredient-match badges. | And search understands food, not just keywords. |
 
 Closing frame: the grid with the search results. No end card yet (imagery is a later pass).
@@ -81,6 +81,24 @@ Closing frame: the grid with the search results. No end card yet (imagery is a l
 - Tablet-width viewport for H2; default desktop for the rest.
 - Prefer `.first()` on selectors; the app has no test ids (accessible selectors only).
 
+## Verified against Storybook
+
+Checked with the Storybook MCP tools after the first draft; the beats above reflect these components:
+
+- Timed steps seed **paused** timers when cook mode opens (`stepTimers` in `CookingMode.tsx`); the tap
+  target is the timer card, not the step. [TimerCard / Running](http://localhost:6006/?path=/story/components-cooking-mode-timercard--running)
+- Servings scaling in cook mode is the +/− stepper in the Time/Yield band
+  (`TimeYieldStats` with `currentServings`). Snapped readings:
+  [IngredientItem / Snapped Conversion](http://localhost:6006/?path=/story/components-recipes-ingredientitem--snapped-conversion)
+- The unit is an inline `<select>`; the other system's approximate reading renders beside it (≈ 1 lb).
+  Tapping the amount itself opens an edit that re-anchors the whole recipe's scale.
+  [IngredientItem / Weight Hints Across Systems](http://localhost:6006/?path=/story/components-recipes-ingredientitem--weight-hints-across-systems)
+- The nutrition panel has a Summary / Full label segmented control, anonymous.
+  [NutritionPanel / Full Label View](http://localhost:6006/?path=/story/components-recipes-nutritionpanel--full-label-view)
+- The per-line match table with source badges is `NutritionDetail` (dev door or login).
+  [NutritionDetail / Default](http://localhost:6006/?path=/story/components-ingredients-nutritiondetail--default)
+- Search results explain themselves with [RecipeMatchBadge / Usda Name](http://localhost:6006/?path=/story/components-recipes-recipematchbadge--usda-name).
+
 ## Open questions for recording day
 
 - Does the agent-created recipe need a manual nutrition check before H1b beat 3? Normalization is
@@ -88,3 +106,7 @@ Closing frame: the grid with the search results. No end card yet (imagery is a l
   before recording.
 - H2 beat 2 depends on at least one volumetric ingredient scaling to a snapped reading; choose amounts in
   the recipe prompt that do (e.g. 1 cup stock → ¾ cup at 3 servings).
+- Alternative for H2 beat 2 if the stepper reads flat on camera: tap an amount and type a new one; the
+  whole recipe re-anchors to it ("I only have 300 g of noodles").
+- H2 beat 3 needs at least one step with a name and a duration so a timer is seeded; ask for timed steps
+  in the recipe prompt.
