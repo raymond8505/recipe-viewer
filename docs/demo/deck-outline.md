@@ -12,7 +12,8 @@ Audience facts that shaped it: already deep in agentic workflows; shares Next.js
 Vitest/RTL/Playwright with this project; differs on Figma→tokens pipeline, headless CMS, monorepo with
 published packages, and Vercel hosting.
 
-Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 1 min. Total ≈ 9.5 min.
+Eleven slides. Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 1 min.
+Total ≈ 9 min, leaving room for questions after slide 11.
 
 ---
 
@@ -41,16 +42,16 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
 
 **Notes**
 - Three movements: ask the agent → cook it → trust the numbers.
-- Tease: the video itself came out of a pipeline, not a screen recorder. Slide 11.
+- Tease: the video came out of pr-video, a separate app, not a screen recorder. Slide 11.
 - Everything in it is real production data. The chat segments are Claude Desktop talking to the app's own
   MCP server.
 
 ## 3. The stack, and where it overlaps yours
 
 **On slide**
-- Same shelf: Next.js 16.3 · React 18 · TypeScript · Tailwind 4 · shadcn (radix-nova) · Storybook 10 (+ addon-mcp) · Vitest + Testing Library · Playwright (in the video pipeline)
-- Different shelf: Supabase + pgvector · Gemini (embeddings, Flash-Lite structured output) · LangGraph · Docker + Traefik on a VPS, per-PR staging via GitHub Deployments
-- Where we differ: hand-rolled tokens in `globals.css` vs Figma→tokens · rows in Postgres vs a headless CMS · one app vs published packages · VPS vs Vercel
+- Same shelf: Next.js 16.3 · React 18 · TypeScript · Tailwind 4 · shadcn (radix-nova) · Storybook 10 (+ addon-mcp) · Vitest + Testing Library · Playwright (in pr-video, the separate video pipeline)
+- Different shelf: Postgres on Supabase + pgvector · Gemini (embeddings, Flash-Lite structured output) · LangGraph · Docker on a VPS, with GitHub Actions CI that mirrors Vercel's per-PR previews
+- Where we differ: hand-rolled tokens in `globals.css` vs Figma→tokens · one app vs published packages
 
 **Notes**
 - *Overlap:* the component layer would feel familiar. shadcn primitives in `src/components/ui/`, feature
@@ -65,21 +66,26 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
   the registry regenerates (`.claude/docs/styling.md`). A Figma pipeline would make half of this a config
   file. The other half (the gray remap gotcha, the cursor doctrine after Tailwind v4 dropped
   `cursor: pointer` from preflight) is the stuff you only learn by owning the CSS.
-- *Hosting:* Docker standalone output behind Traefik on a VPS; GitHub Actions tests, builds, SSHes, health
-  checks (`.github/workflows/deploy.yml`). Per-PR previews at `<branch>.new.raymonds.recipes` surfaced as
-  GitHub Deployments, "the same mechanism Vercel uses" (PR #22). Tradeoff: I own the SSH flakiness
-  (the deploy job's `dial tcp :22 i/o timeout` is chronic) in exchange for a shared production Supabase
-  and zero platform bill.
-- *CMS:* recipes are rows with typed columns, not documents. That decision is slide 4.
+- *Hosting:* Docker standalone output on a VPS; GitHub Actions tests, builds, deploys and health-checks
+  (`.github/workflows/deploy.yml`). The CI mirrors the Vercel features that matter for review: per-PR
+  previews at `<branch>.new.raymonds.recipes`, surfaced as GitHub Deployments, "the same mechanism
+  Vercel uses" (PR #22). Tradeoff: I own the deploy flakiness in exchange for a shared production
+  Supabase and zero platform bill.
+- *Database:* Postgres on Supabase. Recipes are rows with typed columns; pgvector holds the embeddings
+  behind semantic search and ingredient matching. Why columns and not a document is slide 4.
 
 ## 4. Decision: Schema.org is an edge, columns are the truth
 
 **On slide**
+- Schema.org Recipe is the standard the web already speaks: search engines require it for rich snippets, so every recipe site, scraper and agent already produces and consumes it.
 - Before: one `metadata.schema` JSON-LD blob, read by the UI and written by agents and scrapers.
-- After: typed columns (`ingredients`, `instructions`, `servings_amount/unit`, three `*_time` columns). Schema.org only at the edges: JSON-LD in, MCP in, image webhook out.
-- Three migrations: ingredients (#76, Sep 2026), instructions (#78, Sep 2026), the rest of the blob (#93, Nov 2026). Blob now holds exactly two fields, awaiting tagging.
+- After: typed columns (`ingredients`, `instructions`, servings, the three `*_time` columns). Schema.org only at the edges: JSON-LD in, MCP in, image webhook out.
 
 **Notes**
+- *Why Schema.org at all:* it is the known standard and an SEO requirement for rich snippets, so existing
+  platforms and tools already speak it: a scraped page carries it, search engines read it back out of the
+  rendered page, and an agent can produce it from training data alone. That is why it stays the
+  interchange format even after it stopped being the storage format.
 - *Trigger:* the blob was convenient for a scraper and terrible for everything else: the UI read Schema.org
   spellings, agents wrote whatever a page carried, and odd stored shapes kept tempting me to widen the
   validated edge to match them.
@@ -87,9 +93,6 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
   `fromSchemaOrgIngredients`, `fromSchemaOrgInstructions`) and give every field a recipe owns its own
   column. Rule now in `CLAUDE.md`: "a new field a recipe has is a column". Alternatives: keep the blob and
   index into it (fast, but every reader re-derives shape); a document store (same problem with a nicer API).
-- *Tradeoffs:* three migrations with backfills, a hydrate/reconcile dance between `recipes.ingredients`
-  and `recipe_ingredients` rows, and the servings cutover refusing quantity yields like "300ml" (17 rows
-  needed a human to type a count).
 - *Outcome:* the three-arm search (keyword trigram, semantic, ingredient match) runs on columns; the
   editor and the MCP tools share one repo layer; the blob decays on write.
 - *Hindsight:* should have started with columns. And a rule I now carry everywhere: "stored shapes aren't
@@ -99,8 +102,9 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
 
 **On slide**
 - 14 tools over JSON-RPC at `/api/mcp/server`: recipes (8), ingredient catalog (5), `get_token`.
+- The MCP server is an API wrapper whose interface mirrors the UI: a chat and the editor reach the same repo layer, so both inputs get the same validation and sanitization.
 - Two front doors for creating a recipe (#92): `create_recipe_detailed` for editors, `create_recipe_from_schema` for "here is a page's JSON-LD".
-- `cookingNotes` is agent-read-only (#25): strip and warn, don't reject.
+- `cookingNotes` is a login-gated field: written at the stove, read by the agent when iterating on the recipe (#25). Agents can't write it: strip and warn, don't reject.
 - Lesson from the first week: tool *names* anchor model behavior.
 
 **Notes**
@@ -108,15 +112,21 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
   The model, reading "insert", reached for raw SQL on every update and bypassed the embedding side effects.
   Dev log, March 2026: renamed to `upsert_recipe`, rewrote the description to surface side effects and name
   the anti-pattern. "Tool definitions are read at the moment of decision; memory rules aren't."
+- *Decision (one layer):* every tool is a thin mapping onto the repo functions the UI's API routes call
+  (`createRecipeRow`, `updateRecipeRow`, the upload route). Zod validates both inputs, the nutrition key is
+  stripped on every write whichever door it came through, and normalization is scheduled in the repo
+  layer, so a chat-created recipe gets exactly the treatment a typed one does.
 - *Decision (two doors):* `create_recipe_detailed` assumes the caller knows the app's internals (the wrapper
   object, QuantitativeValue yields, HowToSection objects, ~1,500 characters of rules). A small model handed a
   page's JSON-LD can't produce that payload and each failure costs a round trip. Loosening the rich tool
   would make one tool mean two things. So: a second tool whose arguments *are* a Schema.org Recipe, shapes
   settled against real bbcgoodfood JSON-LD. It is a mapping onto the same `createRecipeRow`, not a second
   implementation.
-- *Decision (cookingNotes):* users author it in cooking mode; agents shouldn't overwrite it. Rejecting the
-  whole call when a model includes it in a full schema is hostile, so the field is stripped with a warning
-  in the response, and clearing gets its own explicitly scoped tool.
+- *Decision (cookingNotes):* cooking notes are the iteration interface. You write them in cooking mode
+  with the dish in front of you (login-gated, so they are yours), and the agent reads them the next time
+  you ask it to revise the recipe. Agents shouldn't overwrite them. Rejecting the whole call when a model
+  includes the field in a full schema is hostile, so it is stripped with a warning in the response, and
+  clearing gets its own explicitly scoped tool.
 - *Outcome:* the recipe in the video was created from a chat; its image was uploaded by the agent through
   `upload_recipe_image`.
 - *Hindsight:* descriptions are the API. The repo now has an MCP skill whose rule is "references to code
@@ -131,9 +141,8 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
 | Hosted login + consent (Universal Login) | Password session cookie; `/oauth/authorize` consent page a logged-in owner must approve |
 | Dynamic Client Registration | RFC 7591 at `/api/oauth/register`: HTTPS any host or HTTP loopback only (#14) |
 | Resource-scoped tokens, Token Vault ("the agent never holds the root key") | `get_token`: 5-minute capability token bound to one recipe id (#17) |
-| Fine-grained authorization | `routePolicy.ts`: every route declares its exposure with a written rationale; a test fails the build if a route is missing and hits every protected route anonymously |
+| Fine-grained authorization | `routePolicy.ts`: every route declares who may call it, with a rationale. A test fails the build on an unregistered route, hits every protected route anonymously, and proves the dev-only door is shut in production: an agent-written endpoint can't ship ungated |
 | M2M / API audience | JWTs with issuer `MCP_PUBLIC_URL`, audience `mcp`, PKCE S256, refresh tokens |
-| MFA, CIBA async approval, JWKS rotation, DCR rate limits, revocation UI, multi-user | Not built. This is the buy list. |
 
 **Notes**
 - Framing: Auth for MCP went GA in May 2026 and covers sign-in, discovery, client registration,
@@ -151,23 +160,25 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
   on. A leaked token is one recipe for five minutes. Same shape as Token Vault's pitch: short-lived,
   task-scoped, root key never in the agent's hands. Also: per-route guards, not middleware, because Next.js
   middleware is not a security boundary (CVE-2025-29927).
-- *Authorization as a test:* `src/lib/api/routePolicy.ts` plus `route-auth-policy.test.ts`. Anonymous
-  routes are an explicit allowlist with a rationale each; the test invokes every protected route with no
-  credentials and asserts 401/403, and proves the dev-only door is shut under production. When the CRUD
-  API landed (#43) the gate generalized to every HTTP method and immediately caught that the MCP server's
-  spec-required GET/DELETE stubs answer 405. It isn't FGA, it's a build-breaking policy registry. For one
-  tenant that's the right size.
-- *Not built:* MFA; async user approval (CIBA) for an agent acting while I'm away; key rotation (HS256 with
-  one shared secret, no JWKS); DCR rate limiting; a way to see and revoke clients; multi-user accounts
-  (the `better-auth` branch has users and sessions with scrypt, unmerged). Each of those is where the
-  product earns its price, and the first one I'd swap in is Auth for MCP as the authorization server with
-  the app as the resource server.
+- *Authorization as a test, the guardrail lens:* a coding agent adds an endpoint in minutes, and the
+  failure mode is an endpoint that works and is open. `src/lib/api/routePolicy.ts` plus
+  `route-auth-policy.test.ts` make "who may call this" a required declaration. Four gates: coverage (every
+  `src/app/api/**/route.ts` found on disk must have a registry entry and vice versa, so a new route can't
+  ship unclassified); behavioral (every protected route is invoked with no credentials and must answer
+  401/403, so a route declared protected that forgets the guard fails too); containment (routes carrying
+  the dev-only door are re-invoked with NODE_ENV stubbed to production and must still reject); declaration
+  (the set of files using an `*OrDev` guard must equal the set registered with a dev-bypass policy).
+  Anonymous routes are an explicit allowlist with a rationale each. When the CRUD API landed (#43) the
+  gate generalized to every HTTP method and immediately caught that the MCP server's spec-required
+  GET/DELETE stubs answer 405. It isn't FGA, it's a build-breaking policy registry, and it is the reason I
+  can let an agent write API routes.
 - *Hindsight:* writing an authorization server teaches you exactly what you'd pay someone else for.
 
 ## 7. Decision: let a state machine do the data massaging
 
 **On slide**
 - "Accurately track recipes in detail" means every ingredient line becomes a catalog row with grams.
+- Purpose: Gemini takes the low-hanging fruit of normalization; the UI keeps the tools to intervene when it guesses wrong (re-match a line, type the grams, zero a line out).
 - LangGraph normalization (#42): parse (Flash-Lite structured output, deterministic fallback) → match (embedding top-5; auto-accept ≥ 0.85, Flash-Lite adjudicates 0.60–0.85) → mint novel ingredients from USDA FoodData Central → persist with a fingerprint guard.
 - Failure asymmetry: Gemini degrades, USDA leaves lines unmatched, a broken match query aborts.
 - Scheduled on every create/update in the repo layer, so UI and MCP writes get it for free.
@@ -175,6 +186,11 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
 **Notes**
 - *Trigger:* nutrition is only as good as the per-line gram estimate and the catalog match behind it. Doing
   that by hand per recipe is exactly the drudgery the project exists to remove.
+- *Decision (agent for the easy part, UI for the rest):* the graph only fills gaps. It never rewrites the
+  line text, never overwrites a curated match, and a re-run from the UI touches only the rows it is
+  handed. The nutrition breakdown screen (`/recipes/[id]/ingredients`) is the intervention surface: change
+  a line's catalog match, type a gram weight, set it to 0 to say "don't count this", or follow the link
+  into the ingredient manager to fix the catalog row itself.
 - *Decision (graph, plain functions):* LangGraph for the state machine (typed channels, conditional edges,
   an errors reducer), no LangChain model wrappers. Gemini and USDA go through the same raw-fetch clients as
   the rest of the codebase, so nodes unit-test with plain `vi.mock`.
@@ -196,12 +212,14 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
 ## 8. Decision: amounts read like a measuring set
 
 **On slide**
-- ½ cup, not 0.47 cup. Snap bounded at an eighth; the stored figure stays exact on the line.
+- A cook works from a fixed set of measures, and precision is rarely the point: ½ cup, not 0.47 cup.
+- Snap bounded at an eighth; the stored figure stays exact on the line, so nutrition math is untouched.
 - Read in the unit the kitchen owns, labelled as a glyph; flip the hint to the other system (#94, #95).
 
 **Notes**
-- *Trigger:* scaling 4 servings to 3 produced numbers no one can measure. A kitchen app that says 0.47 cup
-  has told you it doesn't cook.
+- *Trigger:* scaling 4 servings to 3 produced numbers no one can measure. This is a cooking problem, not a
+  math problem: a cook works from the cups and spoons in the drawer, and for most lines precision isn't
+  the priority. A kitchen app that says 0.47 cup has told you it doesn't cook.
 - *Decision:* read an amount as the nearest size a measuring set actually holds, in whichever unit reads
   closest, and show the glyph rather than the decimal. Snapping is bounded at an eighth so a scaled quantity
   can't drift; the exact figure is still the one on the line, so nutrition math is untouched.
@@ -240,25 +258,22 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
 **On slide**
 - `@storybook/addon-mcp`: the agent reads your stories. Story-vs-test discipline: Storybook = visual doc, vitest = assertions.
 - CodeGraph MCP: callers / callees / impact in sub-millisecond reads.
-- husky pre-push runs the full suite (installed from `postinstall`, because Yarn 4 never runs `prepare`).
-- `validate-deploy-env.sh`: keeps deploy and staging env lists in sync. Was dormant for months: gitignored by `*.sh`.
-- `yarn stop`: frees this checkout's ports and nothing else.
-- Headless Chrome *measures* a layout defect; nobody diagnoses "it shrinks" from class names.
+- husky pre-push runs the full suite.
 
 **Notes**
-- Pick two to dwell on: the Storybook addon (your design system already has the stories; the agent can
-  open them, which is how the component rules in `.claude/docs/storybook.md` got enforced) and the env
-  validator story (a guardrail that silently didn't run because the hook was ignored by a wildcard; the
-  fix was the file, the lesson was "verify the guardrail fires").
-- The CSS rule is a workflow rule, not a tool: any sizing defect gets measured in headless Chrome before
-  anyone theorizes. It ended a class of "I think it's the flex child" conversations.
+- Dwell on the Storybook addon: your design system already has the stories; the agent can open them,
+  which is how the component rules in `.claude/docs/storybook.md` got enforced.
+- CodeGraph replaced grep/Read loops once the codebase had enough cross-file structure (#8).
+- The pre-push hook is the last guardrail before CI: the whole suite, route-policy gate included, runs
+  before a push lands.
 
 ## 11. App code → marketing asset
 
 **On slide**
-- pr-video: PR + preview URL → story (faithful extractor, then narrator) → Playwright specs (LLM authoring loop, 5 attempts, ARIA snapshot fed back on failure) → clips → ElevenLabs per beat → Remotion with beat markers → out.mp4
-- Gates between every stage; a human edits `story.json` and hand-debugs specs that never go green.
-- Three gotchas: stale artifacts; spec filename must equal highlight id; normalize VFR webm to CFR mp4 before Remotion.
+- pr-video is a separate app: it turns a PR and its preview URL into a narrated product clip.
+- Flow: story (faithful extractor, then narrator) → Playwright specs (LLM authoring loop) → recorded clips → ElevenLabs voice per beat → Remotion composition → out.mp4
+- The output doesn't have to be a final video: it can stop at the Remotion project, so a cut is tweaked in code after generation instead of regenerated.
+- Gates between every stage; a human reviews the story and any spec that never goes green.
 - For this video: hand-authored story through the existing gate; one extension for external clips (the Claude Desktop segments).
 
 **Notes**
@@ -273,24 +288,14 @@ Timing guide: slides 1, 3, 6, 7, 9, 11 ≈ 1 min each; the rest ≈ 30 s. Video 
   Voiceover duration is the source of truth per scene.
 - *Decision (gates):* `script` stops for story review, `author` leaves unresolved highlights for a human,
   a smaller video beats a broken one. The agent skill drives the CLI so the human never touches JSON.
+- *Decision (Remotion as the artifact):* the render stage is a Remotion project with the clips, the
+  per-beat audio and the marker timings as data, so the deliverable can be the project rather than the
+  mp4: re-time a beat, swap a line, change the caption overlay, and re-render without touching the
+  pipeline.
 - *What changed for a marketing cut:* the extractor wants a diff; a product tour has none. So the story was
   written by hand (with the agent) and seeded through the existing `--from-story` gate; direction notes in
   the PR description name the recipe and turn the caption overlay off. The chat segments can't be
   Playwright, so highlights gained a `clipSource: "external"` with hand-written marker timings.
 - *Hindsight:* the pipeline's value is the gates, not the automation. Every "fully automatic" stage I
   built later grew a review step.
-
-## 12. What's next, and three things to carry over
-
-**On slide**
-- Next: Auth for MCP as the authorization server; the tagging system that retires the last two blob fields; tour mode as a first-class pr-video input.
-- Carry over: docs as triggers · guardrails as tests · PR bodies as the dev log.
-- Questions.
-
-**Notes**
-- Auth swap is the obvious one for this room: keep the resource server and the capability-token idea,
-  hand the client registration, consent and key management to a product.
-- The three carry-overs are workflow, not stack. They'd apply to a design-system monorepo unchanged: a
-  per-package index with triggers, a test that fails the build when a component ships without a story, and
-  PR templates that ask why.
-- Offer the repo and the pipeline; both are public.
+- Close here: offer the repo and the pipeline, both are public, then questions.

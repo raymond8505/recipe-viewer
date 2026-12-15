@@ -2,7 +2,7 @@
 
 For a Claude Code session in this repo **with the Google Slides connector turned on** (this chat had
 only Google Drive, which can create a deck but not edit one). Source of truth for content:
-[deck-outline.md](deck-outline.md). Twelve slides, speaker notes per slide, no images yet.
+[deck-outline.md](deck-outline.md). Eleven slides, speaker notes per slide, no images yet.
 
 ## Before the first tool call
 
@@ -36,7 +36,6 @@ only Google Drive, which can create a deck but not edit one). Source of truth fo
 
 - Every factual claim keeps its source marker (PR number, file name, or doc) in the notes, so it stays
   checkable from the stage.
-- Slide 6's "Not built" row is the honest list; do not soften it.
 - Quotes attributed to PR bodies are verbatim from those PRs (#14, #17, #22, #25, #27, #42, #43, #92).
 - Raymond's founding-why quote on slide 1 is verbatim from the planning survey.
 
