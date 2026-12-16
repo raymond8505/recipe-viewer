@@ -12,12 +12,9 @@ machine-readable story is [story.json](story.json). Target: under 60 seconds.
 - `story.json` `direction.notes` and the script's direction section carry one note added after the deck
   review: H1a into H1b must read as one recipe seen from both sides (the agent writes it through MCP,
   the human opens the same recipe in RecipeDetail). Keep that in the PR description too (section 2).
-- pr-video is at `0171e6d` on `main` with an **uncommitted Yarn migration** in the working tree:
-  `package.json` (`bin` collapsed to a string), a rewritten `yarn.lock`, and untracked `.yarnrc.yml`
-  (node-modules linker, scripts enabled) and `.yarn/`. Decide what to do with it first: run the suite
-  under it, and commit it on its own if green, or stash it. Don't start section 1 on top of an
-  undecided tree. `.claude/settings.json` there is also untracked (session permissions); leave it alone.
-- None of section 1 exists yet (`grep clipSource src` is empty), so the order below still holds.
+- pr-video is at `0171e6d` on `main`. None of section 1 exists yet (`grep clipSource src` is
+  empty), so the order below still holds. `.claude/settings.json` there is untracked session
+  permissions; leave it alone.
 - Recording surfaces, highlight ids and the Storybook-checked component facts in
   [video-script.md](video-script.md) are current; the deck's slide 3 was written from the same facts.
 
