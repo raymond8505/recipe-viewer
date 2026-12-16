@@ -4,6 +4,23 @@ For a Claude Code session in `C:\projects\pr-video`, driven by its `pr-video` sk
 (`.claude/skills/pr-video/SKILL.md`). Script and beats: [video-script.md](video-script.md); the
 machine-readable story is [story.json](story.json). Target: under 60 seconds.
 
+## 0. State on 2026-12-15, before the first tool call
+
+- The deck is built and reviewed (Google Slides, link in the project memory and in the deck-outline
+  commits on `demo`). The video plays at slide 2; slide 11 describes pr-video at flow level and says the
+  deliverable can stop at the Remotion project. Nothing in the deck depends on the video's exact cut.
+- `story.json` `direction.notes` and the script's direction section carry one note added after the deck
+  review: H1a into H1b must read as one recipe seen from both sides (the agent writes it through MCP,
+  the human opens the same recipe in RecipeDetail). Keep that in the PR description too (section 2).
+- pr-video is at `0171e6d` on `main` with an **uncommitted Yarn migration** in the working tree:
+  `package.json` (`bin` collapsed to a string), a rewritten `yarn.lock`, and untracked `.yarnrc.yml`
+  (node-modules linker, scripts enabled) and `.yarn/`. Decide what to do with it first: run the suite
+  under it, and commit it on its own if green, or stash it. Don't start section 1 on top of an
+  undecided tree. `.claude/settings.json` there is also untracked (session permissions); leave it alone.
+- None of section 1 exists yet (`grep clipSource src` is empty), so the order below still holds.
+- Recording surfaces, highlight ids and the Storybook-checked component facts in
+  [video-script.md](video-script.md) are current; the deck's slide 3 was written from the same facts.
+
 ## 1. One pipeline extension: external clips
 
 pr-video records every clip with Playwright against the preview URL. Two highlights in this video are
@@ -79,11 +96,23 @@ Spec notes for the author stage (feed them in as direction, or hand-fix):
   is present. If it is not, the dev door is shut: check `NODE_ENV`.
 - Assert what the viewer sees (visible text), never widget internals.
 
-## 5. Check before shipping
+## 5. Deliver the Remotion project as well as the mp4
+
+The deck tells the room the output can stop at the Remotion project so a cut is tweaked in code after
+generation. Today `render` builds the scene plan in memory (`src/pipeline/render.ts`: `inputProps`
+from the manifest, then `bundle` → `selectComposition` → `renderMedia`) and `yarn remotion:studio`
+opens `remotion/index.ts` with the composition's defaults, not this run's scenes. Smallest change that
+makes the claim true: have `render` write `inputProps` to `runs/<run>/remotion-props.json` before
+rendering, and document `yarn remotion:studio` + loading that file as the way to re-time a beat or swap
+a line and re-render. One test: the props file round-trips through `DemoVideoProps`. If this slips, the
+deck's slide 11 bullet has to change; say so rather than leaving the claim standing.
+
+## 6. Check before shipping
 
 - Total duration under 60 s (`clips/*.mp4` durations in `manifest.json` plus crossfades). Cut from
   `trust-the-numbers` first if long.
 - Every beat's line lands on its action (`markerSec`); nudge with `voOffsetSec` at the render gate.
+- H1a's tool-result URL and H1b's RecipeDetail page read as the same object (the two-sides direction).
 - Nothing in frame shows a login state, a draft badge, or the localhost URL.
 - Write one dev-log entry for pr-video (project `pr-video`): the external-clip decision, the tour-mode
   input, and the measured duration (no invented metrics).
