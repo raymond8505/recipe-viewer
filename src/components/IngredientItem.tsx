@@ -126,10 +126,10 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
     // An unchanged input anchors nothing — see editBaseline. Trimmed, because
     // the input is free text and " 3 " is the same edit as "3".
     //
-    // This guard carries more weight now that a pick can cross the density
-    // boundary: a tablespoon of olive oil displays as 14 g against a true
-    // 13.604, and committing that figure untouched would rescale every line in
-    // the recipe by 2.9%.
+    // It is also what lets a cross-group figure round for legibility: a
+    // tablespoon of olive oil displays as 14 g against a true 13.604, and
+    // committing that figure untouched would rescale every line in the recipe
+    // by 2.9%.
     //
     // A not-yet-collapsed RANGE is the exception: committing its midpoint
     // unchanged is exactly how the user collapses "3-5" to "4", and

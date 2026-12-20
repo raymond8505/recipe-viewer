@@ -135,11 +135,11 @@ cross-group conversion on or off.
 figure back unchanged, and anchoring grams as cups rescales the whole recipe by the density and the
 cup constant together.
 
-The `editBaseline` no-op guard matters more now than it did: a commit of an *unedited* input must
-stay a true no-op, because `anchorIngredientAmount` re-derives the whole recipe's scale from whatever
-is committed. A tablespoon of olive oil displays as 14 g against a true 13.604, so without the guard
-reopening and closing that editor would move every other line by 2.9%. That guard is also what frees
-the display to round for legibility rather than for round-tripping.
+The `editBaseline` no-op guard keeps a commit of an *unedited* input a true no-op, which it must,
+because `anchorIngredientAmount` re-derives the whole recipe's scale from whatever is committed. A
+tablespoon of olive oil displays as 14 g against a true 13.604, so without the guard reopening and
+closing that editor would move every other line by 2.9%. That guard is also what frees the display
+to round for legibility rather than for round-tripping.
 
 A sticky `selectedUnit` outlives a reword, because `IngredientGroup` keys rows by `ingredient.id` —
 a line switched to grams and then reworded into "2-inch piece ginger" arrives holding a pick its new
