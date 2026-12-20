@@ -18,16 +18,19 @@ function ConversionDemo({
   amount,
   unit,
   densityGPerMl,
+  rest,
 }: {
   amount: string;
   unit: string | null;
   densityGPerMl: number | null;
+  /** The rest of the line, after the unit: the ingredient it measures. */
+  rest: string;
 }) {
   const [picked, setPicked] = useState(unit ?? "");
   const parsed = parseAmountToken(amount);
   const converted = parsed ? convertAmountForDisplay(parsed, unit, picked, densityGPerMl) : null;
   return (
-    // Amount first and the dropdown after it, in the order a recipe line puts them.
+    // Amount, dropdown, then the ingredient, in the order a recipe line puts them.
     <div className="flex items-baseline gap-1 text-base text-gray-800">
       <span>
         <span className="text-sm text-muted-foreground">
@@ -36,6 +39,7 @@ function ConversionDemo({
         {converted ? formatMeasureAmount(converted) : "can't convert"}
       </span>
       <UnitSelector unit={unit} densityGPerMl={densityGPerMl} value={picked} onChange={setPicked} />
+      <span>{rest}</span>
     </div>
   );
 }
@@ -63,7 +67,7 @@ export const VolumeNoDensity: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="2" unit="cup" densityGPerMl={null} />,
+  render: () => <ConversionDemo amount="2" unit="cup" densityGPerMl={null} rest="whole milk" />,
   play: pick("tbsp"),
 };
 
@@ -76,7 +80,7 @@ export const WithinGroupSnap: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="90" unit="ml" densityGPerMl={null} />,
+  render: () => <ConversionDemo amount="90" unit="ml" densityGPerMl={null} rest="distilled white vinegar" />,
   play: pick("tbsp"),
 };
 
@@ -89,7 +93,7 @@ export const VolumeToWeight: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="2" unit="cup" densityGPerMl={flour.density_g_per_ml} />,
+  render: () => <ConversionDemo amount="2" unit="cup" densityGPerMl={flour.density_g_per_ml} rest={flour.name} />,
   play: pick("g"),
 };
 
@@ -102,7 +106,7 @@ export const WeightToVolume: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="200" unit="g" densityGPerMl={flour.density_g_per_ml} />,
+  render: () => <ConversionDemo amount="200" unit="g" densityGPerMl={flour.density_g_per_ml} rest={flour.name} />,
   play: pick("cup"),
 };
 
@@ -115,7 +119,7 @@ export const GlanceRoundedWeight: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="1" unit="tbsp" densityGPerMl={oliveOil.density_g_per_ml} />,
+  render: () => <ConversionDemo amount="1" unit="tbsp" densityGPerMl={oliveOil.density_g_per_ml} rest={oliveOil.name} />,
   play: pick("g"),
 };
 
@@ -128,7 +132,7 @@ export const NoDensityCatalogRow: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="1" unit="cup" densityGPerMl={onion.density_g_per_ml} />,
+  render: () => <ConversionDemo amount="1" unit="cup" densityGPerMl={onion.density_g_per_ml} rest={`${onion.name}, diced`} />,
 };
 
 export const LengthCrossesNothing: Story = {
@@ -140,7 +144,7 @@ export const LengthCrossesNothing: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="2" unit="inch" densityGPerMl={flour.density_g_per_ml} />,
+  render: () => <ConversionDemo amount="2" unit="inch" densityGPerMl={flour.density_g_per_ml} rest="piece ginger" />,
   play: pick("cm"),
 };
 
@@ -153,5 +157,5 @@ export const UnknownUnit: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="1" unit="pinch" densityGPerMl={null} />,
+  render: () => <ConversionDemo amount="1" unit="pinch" densityGPerMl={null} rest="saffron threads" />,
 };
