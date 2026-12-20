@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import IngredientItem from "@/components/IngredientItem";
 import { ingredientFixtures, makeScaledIngredient as makeIngredient } from "@/fixtures";
-import { NO_DENSITY_NOTE } from "@/lib/units";
 
 // Real catalog rows, for the lines that must carry a density: USDA-derived
 // 0.53 g/ml for flour and 0.92 for olive oil, and the deliberate null on onion.
@@ -42,25 +41,9 @@ describe("IngredientItem — rendering", () => {
     expect(container.textContent).not.toContain("0.5");
   });
 
-  it("includes all volume units as options", () => {
-    render(<IngredientItem ingredient={makeIngredient("1 cup water")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values).toContain("tsp");
-    expect(values).toContain("tbsp");
-    expect(values).toContain("cup");
-    expect(values).toContain("ml");
-    expect(values).toContain("l");
-  });
-
-  it("includes all weight units as options for weight ingredients", () => {
-    render(<IngredientItem ingredient={makeIngredient("200 g butter")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values).toContain("oz");
-    expect(values).toContain("lb");
-    expect(values).toContain("g");
-    expect(values).toContain("kg");
+  it("renders no unit select for a line with no unit", () => {
+    render(<IngredientItem ingredient={makeIngredient("3 large eggs")} />);
+    expect(screen.queryByRole("combobox", { name: "unit" })).toBeNull();
   });
 
   it("renders rest text after the unit", () => {
@@ -544,28 +527,16 @@ describe("IngredientItem — committing an untouched amount", () => {
 });
 
 describe("IngredientItem — restating a line across the density boundary", () => {
+  // Which units the dropdown offers, and which it disables, is UnitSelector's
+  // and tested there. What is left here is what a pick does to the line.
   const unitSelect = () => screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-  const optionValues = () => Array.from(unitSelect().options).map((o) => o.value);
-  const labelsOf = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll("optgroup")).map((g) => g.label);
 
-  it("offers the other group, the line's own group first", () => {
-    const { container } = render(
-      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flour)} />,
-    );
-    expect(optionValues()).toEqual([
-      "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal", "ml", "l",
-      "oz", "lb", "g", "kg",
-    ]);
-    expect(labelsOf(container)).toEqual(["Volume", "Weight"]);
-  });
-
-  it("offers the volumes to a weight line, its own group first", () => {
-    const { container } = render(
-      <IngredientItem ingredient={makeIngredient("200 g flour", 1, flour)} />,
-    );
-    expect(optionValues().slice(0, 5)).toEqual(["oz", "lb", "g", "kg", "tsp"]);
-    expect(labelsOf(container)).toEqual(["Weight", "Volume"]);
+  it("hands the line's density to its unit select", () => {
+    // The one fact the line owns about the options: with flour's density in
+    // hand, the weights are enabled.
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour", 1, flour)} />);
+    const g = Array.from(unitSelect().options).find((o) => o.value === "g");
+    expect(g?.disabled).toBe(false);
   });
 
   it("converts a volume to a weight through the density", () => {
@@ -600,34 +571,6 @@ describe("IngredientItem — restating a line across the density boundary", () =
     fireEvent.change(unitSelect(), { target: { value: "g" } });
     expect(container.textContent).toContain("14");
     expect(container.textContent).not.toContain("13.6");
-  });
-
-  it("disables the other group, and names why, when the catalog has no density", () => {
-    const { container } = render(
-      <IngredientItem ingredient={makeIngredient("1 cup onion, diced", 1, onion)} />,
-    );
-    expect(labelsOf(container)).toEqual(["Volume", `Weight (${NO_DENSITY_NOTE})`]);
-    const byValue = new Map(Array.from(unitSelect().options).map((o) => [o.value, o.disabled]));
-    expect(byValue.get("cup")).toBe(false);
-    expect(byValue.get("g")).toBe(true);
-    expect(byValue.get("kg")).toBe(true);
-  });
-
-  it("disables the other group for a line with no catalog row at all", () => {
-    const { container } = render(<IngredientItem ingredient={makeIngredient("2 cups flour")} />);
-    expect(labelsOf(container)).toEqual(["Volume", `Weight (${NO_DENSITY_NOTE})`]);
-  });
-
-  // A dimension states the size of one object, and no density says what a piece
-  // that big weighs. The dropdown must never offer to turn 2 inches of ginger
-  // into 2 grams — not even for a food whose density is known.
-  it("offers a length line nothing but lengths, density or not", () => {
-    const { container } = render(
-      <IngredientItem ingredient={makeIngredient("2-inch piece ginger", 1, flour)} />,
-    );
-    expect(optionValues()).toEqual(["mm", "cm", "inch"]);
-    // One group on offer needs no heading, so the markup is what it always was.
-    expect(labelsOf(container)).toEqual([]);
   });
 
   it("anchors in the recipe's own unit after a cross-group edit", () => {

@@ -1,11 +1,11 @@
 "use client";
 
-import { Fragment, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import type { ScaledIngredient } from "@/lib/ScalableRecipe";
 import type { ParsedAmount } from "@/lib/units";
+import UnitSelector from "@/components/UnitSelector";
 import {
   convertWithDensity,
-  unitOptions,
   getUnitDisplay,
   formatParsedAmount,
   formatMeasureAmount,
@@ -99,7 +99,6 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
         text: `${formatMeasureAmount(crossSystem.amount)} ${getUnitDisplay(crossSystem.unit)}`,
         approximate: true,
       };
-  const optionGroups = unitOptions(unit, densityGPerMl);
 
   function startEdit() {
     // Seeded with the decimal and never the glyph: a text input is where someone
@@ -199,33 +198,15 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
       ) : (
         <span>{displayString}</span>
       )}
-      {optionGroups.length > 0 && displayUnit && (
+      {unit && displayUnit && (
         <>
           {" "}
-          <select
+          <UnitSelector
+            unit={unit}
+            densityGPerMl={densityGPerMl}
             value={displayUnit}
-            onChange={(e) => setSelectedUnit(e.target.value)}
-            className="bg-transparent appearance-none border-0 p-0 underline underline-offset-2 decoration-brand focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand rounded-sm"
-            aria-label="unit"
-          >
-            {optionGroups.map((g) => {
-              // `disabled` goes on the options as well as the group: the group
-              // is what a screen reader announces the reason from, and the
-              // options are what a test can read it off.
-              const options = g.units.map((u) => (
-                <option key={u} value={u} disabled={!g.convertible}>
-                  {getUnitDisplay(u)}
-                </option>
-              ));
-              return g.label === null ? (
-                <Fragment key={g.group ?? "ungrouped"}>{options}</Fragment>
-              ) : (
-                <optgroup key={g.label} label={g.label} disabled={!g.convertible}>
-                  {options}
-                </optgroup>
-              );
-            })}
-          </select>
+            onChange={setSelectedUnit}
+          />
         </>
       )}
       {hint && (
