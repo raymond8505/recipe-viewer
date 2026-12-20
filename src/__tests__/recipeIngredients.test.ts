@@ -12,7 +12,7 @@ import {
   toStoredGroups,
 } from "@/lib/recipeIngredients";
 import {
-  ingredientFixtures,
+  ingredientRowFixtures,
   makeIngredientGroup,
   makeIngredientLines,
   makeRecipeIngredient,
@@ -111,7 +111,7 @@ describe("toRecipeIngredient", () => {
 });
 
 describe("hydrateIngredientGroups", () => {
-  const cumin = ingredientFixtures[0];
+  const cumin = ingredientRowFixtures[0];
   const rows = [
     makeRecipeIngredientRow("r-1", 0, { id: "a", raw_text: "second" }),
     makeRecipeIngredientRow("r-1", 1, { id: "b", raw_text: "third", ingredient_id: cumin.id }),

@@ -4,13 +4,17 @@ import {
   type ScaledIngredient,
   type ScalableRecipeState,
 } from "@/lib/ScalableRecipe";
-import type { IngredientNutrition } from "@/types/ingredient";
+import type { IngredientNutrition, IngredientRow } from "@/types/ingredient";
 import type {
   RecipeDocument,
   RecipeIngredientGroup,
   SchemaRecipe,
 } from "@/types/recipe";
-import { makeIngredientGroup, makeIngredientLines } from "./ingredients";
+import {
+  makeIngredientGroup,
+  makeIngredientLines,
+  makeMatchedIngredient,
+} from "./ingredients";
 
 /**
  * The servings columns for a weighed recipe: 4 kebabs made from 454 g of raw
@@ -130,11 +134,27 @@ export function makeNutritionRecipe(
   );
 }
 
-export function makeScaledIngredient(text: string, scale = 1): ScaledIngredient {
+/**
+ * One scaled line, built through the real constructor rather than assembled by
+ * hand, so the parse and the scale are the app's own.
+ *
+ * Pass a catalog row and the line is matched to it, which is how a line comes by
+ * a `densityGPerMl` — exactly as it is how a line comes by nutrition. Without
+ * one the line is unmatched: no density, so it restates only within its own
+ * unit group. `ingredientRowFixtures` carries real densities (flour 0.53, olive oil
+ * 0.92) and one deliberate null (yellow onion).
+ */
+export function makeScaledIngredient(
+  text: string,
+  scale = 1,
+  ingredient?: IngredientRow,
+): ScaledIngredient {
   return new ScalableRecipe(
     makeScalableDocument({
       name: "test",
-      ingredients: makeIngredientLines([text]),
+      ingredients: makeIngredientLines([
+        ingredient ? makeMatchedIngredient(text, ingredient) : text,
+      ]),
       servings_amount: 1,
       servings_unit: "serving",
     }),

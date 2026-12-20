@@ -1,6 +1,6 @@
 # Nutrition — Ingredient Manager, Catalog, and Resolution
 
-A recipe's ingredients are `recipe_ingredients` rows (`RecipeIngredient` entities, grouped as `RecipeIngredientGroup[]` — see [recipe-schema.md](recipe-schema.md)); each row optionally links to a canonical `ingredients` catalog row (per-100g nutrition + `density_g_per_ml` for volume↔weight conversion, USDA FoodData Central-sourced).
+A recipe's ingredients are `recipe_ingredients` rows (`RecipeIngredient` entities, grouped as `RecipeIngredientGroup[]` — see [recipe-schema.md](recipe-schema.md)); each row optionally links to a canonical `ingredients` catalog row (per-100g nutrition + `density_g_per_ml` for volume↔weight conversion, USDA FoodData Central-sourced). The density serves two readers: this math, and the unit dropdown on every recipe line — see [units.md](units.md).
 
 **Ownership invariant:** `recipe_ingredients.raw_text` **is** the recipe's ingredient text. Normalization never rewrites it — it only fills in `ingredient_id` / `match_status` / `confidence` / `estimated_grams`. Nothing may feed catalog data back into the line text.
 
@@ -54,9 +54,15 @@ constant behind the raised error and both model-facing descriptions, pinned by
 **A unit belongs to one of three groups, and only a weight converts to grams by itself.**
 `UNIT_DEFS` (`src/lib/units.ts`) holds volume, weight and **length** — a length because recipes
 write "2-inch piece ginger", where the number is the size of one object and not how much of it
-there is. Everything that turns a line into grams asks `isWeightUnit` **positively**, because
-`convert` returns its input unchanged between groups: reached with a length it would weigh 2
-inches of ginger as 2 grams. So `gramsForLine` returns null for a length and the line reports
+there is. `gramsForLine` accepts a weight, which converts on its own, or a volume backed by a
+density; it is `convertWithDensity` under the name this math uses, and the strictness lives there —
+null for a length, for an unknown unit, and for a density that is absent or not positive. A density
+of 0 is **no density** and never a food that weighs nothing: a 0-gram line would read as `measured`
+and satisfy `fullyCovered` with a total nobody can trace, and that answer belongs to a curator's
+`estimated_grams` alone (below). `convert` itself still returns its input unchanged between groups,
+which is why everything *else* that reaches for grams asks `isWeightUnit` **positively** — reached
+with a length it would weigh 2 inches of ginger as 2 grams. The full contract of the two converters
+is in [units.md](units.md). So `gramsForLine` returns null for a length and the line reports
 `no_weight_for_size` — its own exclusion reason, because no catalog field answers it (a density
 converts a volume; what a piece that big weighs depends on the food's shape). Only a typed or
 estimated weight, or a `(30g)` annotation in the line, settles one. The deterministic parser

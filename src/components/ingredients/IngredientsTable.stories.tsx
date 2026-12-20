@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { userEvent, within } from "storybook/test";
-import { ingredientFixtures } from "@/fixtures";
+import { ingredientRowFixtures } from "@/fixtures";
 import IngredientsTable from "./IngredientsTable";
 
 // Note: the "New ingredient" toggle (CreatingIngredient) drives internal
@@ -29,8 +29,8 @@ type Story = StoryObj<typeof IngredientsTable>;
  */
 export const Populated: Story = {
   args: {
-    initialIngredients: ingredientFixtures,
-    initialCount: ingredientFixtures.length,
+    initialIngredients: ingredientRowFixtures,
+    initialCount: ingredientRowFixtures.length,
   },
 };
 
@@ -51,8 +51,8 @@ export const Empty: Story = {
  */
 export const BoundedHeight: Story = {
   args: {
-    initialIngredients: ingredientFixtures,
-    initialCount: ingredientFixtures.length,
+    initialIngredients: ingredientRowFixtures,
+    initialCount: ingredientRowFixtures.length,
     className: "flex max-h-[24rem] flex-col",
   },
 };
@@ -67,7 +67,7 @@ export const BoundedHeight: Story = {
  */
 export const EditingARow: Story = {
   args: {
-    initialIngredients: ingredientFixtures.slice(0, 2),
+    initialIngredients: ingredientRowFixtures.slice(0, 2),
     initialCount: 2,
   },
   play: async ({ canvasElement }) => {
@@ -88,7 +88,7 @@ export const EditingARow: Story = {
  */
 export const ExpandedDetail: Story = {
   args: {
-    initialIngredients: ingredientFixtures.slice(0, 2),
+    initialIngredients: ingredientRowFixtures.slice(0, 2),
     initialCount: 2,
   },
   play: async ({ canvasElement }) => {
@@ -104,7 +104,7 @@ export const ExpandedDetail: Story = {
  */
 export const CreatingIngredient: Story = {
   args: {
-    initialIngredients: ingredientFixtures.slice(0, 2),
+    initialIngredients: ingredientRowFixtures.slice(0, 2),
     initialCount: 2,
   },
   play: async ({ canvasElement }) => {
@@ -122,7 +122,7 @@ export const CreatingIngredient: Story = {
  */
 export const DeepLinkedSearch: Story = {
   args: {
-    initialIngredients: ingredientFixtures.slice(0, 1),
+    initialIngredients: ingredientRowFixtures.slice(0, 1),
     initialCount: 1,
     initialQuery: "cumin seed",
   },
@@ -133,7 +133,7 @@ export const DeepLinkedSearch: Story = {
  */
 export const Paginated: Story = {
   args: {
-    initialIngredients: ingredientFixtures,
+    initialIngredients: ingredientRowFixtures,
     initialCount: 120,
   },
 };

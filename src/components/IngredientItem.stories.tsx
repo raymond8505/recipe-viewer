@@ -1,7 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { userEvent, fn } from "storybook/test";
 import IngredientItem from "./IngredientItem";
-import { makeScaledIngredient as scaled } from "@/fixtures";
+import {
+  flourRowFixture,
+  oliveOilRowFixture,
+  makeScaledIngredient as scaled,
+} from "@/fixtures";
+
+// A line restates itself across the volume/weight boundary only when the
+// catalog knows its food's density, and `scaled` takes a catalog row to give it
+// one. So every story below that passes no row is an UNMATCHED line: its
+// dropdown carries the other group disabled, under a label saying why. That is
+// the common case on a recipe page, which is why it is also the default here.
+// What the dropdown offers in each case is documented in UnitSelector's stories.
 
 const meta: Meta<typeof IngredientItem> = {
   component: IngredientItem,
@@ -158,5 +169,50 @@ export const EditingAmount: Story = {
   args: { ingredient: scaled("2 cups flour") },
   play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: /edit amount/i }));
+  },
+};
+
+export const CrossGroupConversion: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Flour is 0.53 g/ml in the catalog, so two cups of it can be asked for in grams: 250.78, which the line reads at a glance as 251. The recipe's own figure stays beside it, exact and unmarked — a density-derived headline absorbs the rounding, the measuring-size reading, and the density's own spread, which for flour is the difference between a scooped cup and a spooned one. The figure in brackets is what makes showing it safe.",
+      },
+    },
+  },
+  args: { ingredient: scaled("2 cups flour", 1, flourRowFixture) },
+  play: async ({ canvas }) => {
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "g");
+  },
+};
+
+export const WeightReadAsAMeasure: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The boundary is crossed in both directions, and a weight asked for in cups lands on the measuring sizes like any other conversion: 200 g of flour is 1.5951 cup, whose nearest size in the drawer is 1⅔. The glyph is why the reading is snapped before it is rounded — 1.7 is the same number and names nothing you own.",
+      },
+    },
+  },
+  args: { ingredient: scaled("200 g flour", 1, flourRowFixture) },
+  play: async ({ canvas }) => {
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "cup");
+  },
+};
+
+export const GlanceRoundedWeight: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A tablespoon of olive oil is 13.604 g and the line says 14, because grams have no measuring lattice to land on and a figure read at a glance carries no more digits than that. The rounding is also why committing this amount untouched anchors nothing: re-deriving the recipe's scale from 14 g would move every other line by the 2.9% the display rounded away.",
+      },
+    },
+  },
+  args: { ingredient: scaled("1 tbsp olive oil", 1, oliveOilRowFixture) },
+  play: async ({ canvas }) => {
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "g");
   },
 };

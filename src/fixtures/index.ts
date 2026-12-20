@@ -1,6 +1,11 @@
 export { recipeFixtures, makeRecipe, makeNutritionRecipeRow } from "./recipes";
 export {
-  ingredientFixtures,
+  cuminSeedRowFixture,
+  flourRowFixture,
+  oliveOilRowFixture,
+  kosherSaltRowFixture,
+  yellowOnionRowFixture,
+  ingredientRowFixtures,
   makeIngredient,
   makeKeywordMatch,
   makeRecipeIngredientRow,

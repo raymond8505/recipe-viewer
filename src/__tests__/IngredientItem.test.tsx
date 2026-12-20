@@ -1,7 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import IngredientItem from "@/components/IngredientItem";
-import { makeScaledIngredient as makeIngredient } from "@/fixtures";
+// Real catalog rows, for the lines that must carry a density: USDA-derived
+// 0.53 g/ml for flour and 0.92 for olive oil, and the deliberate null on onion.
+import {
+  flourRowFixture,
+  oliveOilRowFixture,
+  yellowOnionRowFixture,
+  makeScaledIngredient as makeIngredient,
+} from "@/fixtures";
 
 describe("IngredientItem — rendering", () => {
   it("renders amount and rest for unit-less ingredients", () => {
@@ -37,26 +44,9 @@ describe("IngredientItem — rendering", () => {
     expect(container.textContent).not.toContain("0.5");
   });
 
-  it("includes all volume units as options", () => {
-    render(<IngredientItem ingredient={makeIngredient("1 cup water")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values).toContain("tsp");
-    expect(values).toContain("tbsp");
-    expect(values).toContain("cup");
-    expect(values).toContain("ml");
-    expect(values).toContain("l");
-  });
-
-  it("includes all weight units as options for weight ingredients", () => {
-    render(<IngredientItem ingredient={makeIngredient("200 g butter")} />);
-    const select = screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values).toContain("oz");
-    expect(values).toContain("lb");
-    expect(values).toContain("g");
-    expect(values).toContain("kg");
-    expect(values).not.toContain("cup");
+  it("renders no unit select for a line with no unit", () => {
+    render(<IngredientItem ingredient={makeIngredient("3 large eggs")} />);
+    expect(screen.queryByRole("combobox", { name: "unit" })).toBeNull();
   });
 
   it("renders rest text after the unit", () => {
@@ -536,5 +526,122 @@ describe("IngredientItem — committing an untouched amount", () => {
     fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
     expect(onAnchor).toHaveBeenCalledWith(4);
+  });
+});
+
+describe("IngredientItem — restating a line across the density boundary", () => {
+  // Which units the dropdown offers, and which it disables, is UnitSelector's
+  // and tested there. What is left here is what a pick does to the line.
+  const unitSelect = () => screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
+
+  it("hands the line's density to its unit select", () => {
+    // The one fact the line owns about the options: with flour's density in
+    // hand, the weights are enabled.
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} />);
+    const gramsOption = Array.from(unitSelect().options).find((option) => option.value === "g");
+    expect(gramsOption?.disabled).toBe(false);
+  });
+
+  it("converts a volume to a weight through the density", () => {
+    // 2 cups of flour at 0.53 g/ml is 250.78 g, read at a glance as 251.
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} />,
+    );
+    fireEvent.change(unitSelect(), { target: { value: "g" } });
+    expect(container.textContent).toContain("251");
+    // The recipe's own figure stays on the line, exact and unmarked — it is
+    // what makes a density-derived headline safe to show.
+    expect(container.textContent).toContain("(2 cup)");
+    expect(container.textContent).not.toContain("≈");
+  });
+
+  it("reads a weight onto a measuring size, glyph and all", () => {
+    // 200 g of flour is 1.5951 cup, whose nearest size in the drawer is 1⅔.
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("200 g flour", 1, flourRowFixture)} />,
+    );
+    fireEvent.change(unitSelect(), { target: { value: "cup" } });
+    expect(container.textContent).toContain("1⅔");
+    expect(container.textContent).not.toContain("1.7");
+    expect(container.textContent).toContain("(200 g)");
+  });
+
+  it("glance-rounds a reading in a unit with no measuring sizes", () => {
+    // A tablespoon of olive oil is 13.604 g, and the line says 14.
+    const { container } = render(
+      <IngredientItem ingredient={makeIngredient("1 tbsp olive oil", 1, oliveOilRowFixture)} />,
+    );
+    fireEvent.change(unitSelect(), { target: { value: "g" } });
+    expect(container.textContent).toContain("14");
+    expect(container.textContent).not.toContain("13.6");
+  });
+
+  it("anchors in the recipe's own unit after a cross-group edit", () => {
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} onAnchor={onAnchor} />,
+    );
+    fireEvent.change(unitSelect(), { target: { value: "g" } });
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "500" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    // 500 g of flour is 3.986 cups, and the recipe's scale is derived from that.
+    expect(onAnchor).toHaveBeenCalledTimes(1);
+    expect(onAnchor.mock.calls[0][0]).toBeCloseTo(3.986, 2);
+  });
+
+  // The displayed figure is rounded harder across the boundary than within it,
+  // so the untouched-commit guard is what stops reopening the editor on 14 g
+  // from rescaling every line in the recipe by the 2.9% it rounded away.
+  it("commits nothing from an untouched cross-group amount", () => {
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem
+        ingredient={makeIngredient("1 tbsp olive oil", 1, oliveOilRowFixture)}
+        onAnchor={onAnchor}
+      />,
+    );
+    fireEvent.change(unitSelect(), { target: { value: "g" } });
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(onAnchor).not.toHaveBeenCalled();
+  });
+
+  // fireEvent.change goes straight past `disabled`, which is also how a stale
+  // sticky pick arrives in real use: IngredientGroup keys rows by id, so a line
+  // switched to grams and then reworded keeps a pick its new unit cannot reach.
+  // The line falls back to the unit the recipe states.
+  it("falls back to the recipe's own unit when the pick cannot convert", () => {
+    const onAnchor = vi.fn();
+    render(
+      <IngredientItem
+        ingredient={makeIngredient("1 cup onion, diced", 1, yellowOnionRowFixture)}
+        onAnchor={onAnchor}
+      />,
+    );
+    fireEvent.change(unitSelect(), { target: { value: "g" } });
+    expect(unitSelect().value).toBe("cup");
+    fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "2" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    // Still the recipe's unit, so the typed 2 is 2 cups and anchors normally.
+    expect(onAnchor).toHaveBeenCalledWith(2);
+  });
+
+  // The two assertions guarding the obvious future "improvement": with a
+  // density in scope, dropping readAsMeasure's volume-only guard would render
+  // "454 g lean ground chicken" as "2 cup" by default.
+  it("leaves the default reading where it was, density or no density", () => {
+    const weight = render(<IngredientItem ingredient={makeIngredient("200 g flour", 1, flourRowFixture)} />);
+    expect(unitSelect().value).toBe("g");
+    expect(weight.container.textContent).toContain("200");
+    weight.unmount();
+
+    // A volume still auto-reads onto the measuring sizes, not into grams:
+    // 45 ml is 3.0433 tbsp, which reads as 3 tbsp.
+    render(<IngredientItem ingredient={makeIngredient("45 ml milk", 1, flourRowFixture)} />);
+    expect(unitSelect().value).toBe("tbsp");
   });
 });

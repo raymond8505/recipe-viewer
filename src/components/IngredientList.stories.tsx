@@ -1,7 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 import IngredientList from "./IngredientList";
-import { makeScalableRecipe, recipeFixtures } from "@/fixtures";
+import {
+  ingredientRowFixtures,
+  makeIngredientLines,
+  makeMatchedIngredient,
+  makeScalableRecipe,
+  recipeFixtures,
+} from "@/fixtures";
 
 const meta: Meta<typeof IngredientList> = {
   component: IngredientList,
@@ -47,5 +53,25 @@ export const Scaled: Story = {
 export const RealRecipe: Story = {
   args: {
     groups: makeScalableRecipe({ ingredients: recipeFixtures[2].ingredients }).groupedIngredients,
+  },
+};
+
+// Three lines matched to real catalog rows, two of which carry a density. This
+// is the only place the unit dropdown's width shows across a whole list: every
+// select is sized by its widest option, so the lines that can cross the
+// volume/weight boundary are wider than they were when they offered one group —
+// and the onion, which has no density, is the same width as its neighbours
+// because its weights are disabled rather than dropped. Check it at both
+// canvases: these controls sit inline in a sentence, so the text beside them
+// moves with them.
+export const MatchedToTheCatalog: Story = {
+  args: {
+    groups: makeScalableRecipe({
+      ingredients: makeIngredientLines([
+        makeMatchedIngredient("2 cups flour", ingredientRowFixtures[1]),
+        makeMatchedIngredient("1 tbsp olive oil", ingredientRowFixtures[2]),
+        makeMatchedIngredient("1 cup onion, diced", ingredientRowFixtures[4]),
+      ]),
+    }).groupedIngredients,
   },
 };

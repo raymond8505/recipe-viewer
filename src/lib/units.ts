@@ -49,8 +49,12 @@ const VOLUME_ORDER = ["tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal", "ml", "l
 const WEIGHT_ORDER = ["oz", "lb", "g", "kg"];
 const LENGTH_ORDER = ["mm", "cm", "inch"];
 
-// The units a line can be switched between in the editor: its own group, so a
-// dimension offers dimensions and never a weight it cannot convert to.
+// The units a line can be switched between, group by group. `unitOptions`
+// offers the line's own group first and the group across the density boundary
+// second, because restating a volume as another volume is the common ask and
+// restating it as a weight is the occasional one. A dimension offers dimensions
+// and nothing else — see UNIT_DEFS: the number sizes one object, and what a
+// piece that big weighs depends on the food rather than on a constant.
 const ORDER_BY_GROUP: Record<UnitGroup, string[]> = {
   volume: VOLUME_ORDER,
   weight: WEIGHT_ORDER,
@@ -88,11 +92,121 @@ export function convert(amount: number, fromUnit: string | null, toUnit: string 
   return (amount * from.toBase) / to.toBase;
 }
 
-export function getUnitGroup(unit: string | null): string[] {
+/**
+ * Whether a density can carry an amount across the volume/weight boundary.
+ *
+ * Nullish is "the catalog has none". A non-positive or non-finite figure is a
+ * row nobody can convert with, and it answers the same way, because the column
+ * is a bare `numeric` with no CHECK and the USDA import writes `deriveDensity`'s
+ * median through `createIngredientRow` without passing the zod `.positive()` —
+ * so a 0 there is a real input and not a defensive flourish.
+ */
+function hasDensity(densityGPerMl: number | null): densityGPerMl is number {
+  return densityGPerMl != null && Number.isFinite(densityGPerMl) && densityGPerMl > 0;
+}
+
+/**
+ * Convert between ANY two units, crossing the volume/weight boundary through
+ * the food's own density: a cup of flour at 0.53 g/ml is 125.39 g.
+ *
+ * Unlike `convert`, this returns **null** rather than handing back its input —
+ * for a null or unknown unit, for any pairing involving a length, and for a
+ * cross-group pairing with no usable density. So `units.ts` exports two
+ * converters with opposite failure semantics: this one says "I can't", the
+ * other says nothing at all and leaves the caller holding a number that means
+ * something else. Prefer this one wherever a passthrough would be a wrong
+ * answer, which is everywhere a converted figure is shown to someone or fed
+ * back into the recipe's scale. `convert` keeps its passthrough deliberately:
+ * it is the behaviour `isWeightUnit`'s positive checks exist to guard.
+ */
+export function convertWithDensity(
+  amount: number,
+  fromUnit: string | null,
+  toUnit: string | null,
+  densityGPerMl: number | null,
+): number | null {
+  // Already there, so there is nothing to convert and nothing to know: this is
+  // the only reason a unitless line ("3-5 cloves garlic") can anchor, since its
+  // typed amount is in the same nothing the recipe states it in.
+  if (fromUnit === toUnit) return amount;
+  if (!fromUnit || !toUnit) return null;
+  const from = UNIT_DEFS[fromUnit];
+  const to = UNIT_DEFS[toUnit];
+  if (!from || !to) return null;
+  if (from.group === to.group) return convert(amount, fromUnit, toUnit);
+  if (from.group === "length" || to.group === "length") return null;
+  if (!hasDensity(densityGPerMl)) return null;
+  // Through the two base units the density is stated between: ml and g.
+  const base = amount * from.toBase;
+  const crossed = from.group === "volume" ? base * densityGPerMl : base / densityGPerMl;
+  return crossed / to.toBase;
+}
+
+/** What a unit dropdown calls each group. */
+const UNIT_GROUP_LABEL: Record<UnitGroup, string> = {
+  volume: "Volume",
+  weight: "Weight",
+  length: "Length",
+};
+
+/**
+ * What a group's label adds when the line has nothing to cross the boundary
+ * with. Exported so the dropdown and the test that reads it cannot disagree on
+ * the wording.
+ */
+export const NO_DENSITY_NOTE = "no density";
+
+/** One heading's worth of a unit dropdown. */
+export interface UnitOptionGroup {
+  /** null for a unit `UNIT_DEFS` does not know, which gets a group of itself. */
+  group: UnitGroup | null;
+  /** null when there is only one group on offer, which needs no heading. */
+  label: string | null;
+  units: string[];
+  /** False when nothing here converts: this line has no density to cross by. */
+  convertible: boolean;
+}
+
+/**
+ * The units a line may be restated in, grouped, in the order they are offered:
+ * its own group first, then the group across the density boundary.
+ *
+ * A group the line cannot reach is returned anyway, marked
+ * `convertible: false`, and the dropdown shows it disabled rather than dropping
+ * it. Two reasons: a cook who expected grams learns the catalog does not know
+ * this food's density, which is an answer where silence is not; and two lines in
+ * the same list keep identically-sized controls, where a group that comes and
+ * goes would move the text beside it.
+ */
+export function unitOptions(
+  unit: string | null,
+  densityGPerMl: number | null,
+): UnitOptionGroup[] {
   if (!unit) return [];
   const def = UNIT_DEFS[unit];
-  if (!def) return [unit];
-  return ORDER_BY_GROUP[def.group];
+  if (!def) return [{ group: null, label: null, units: [unit], convertible: true }];
+  const own: UnitOptionGroup = {
+    group: def.group,
+    label: null,
+    units: ORDER_BY_GROUP[def.group],
+    convertible: true,
+  };
+  // A dimension restates as a dimension and nothing else, whatever the catalog
+  // knows about the food: no density answers what a piece that big weighs.
+  if (def.group === "length") return [own];
+  const other: UnitGroup = def.group === "volume" ? "weight" : "volume";
+  const convertible = hasDensity(densityGPerMl);
+  return [
+    { ...own, label: UNIT_GROUP_LABEL[def.group] },
+    {
+      group: other,
+      label: convertible
+        ? UNIT_GROUP_LABEL[other]
+        : `${UNIT_GROUP_LABEL[other]} (${NO_DENSITY_NOTE})`,
+      units: ORDER_BY_GROUP[other],
+      convertible,
+    },
+  ];
 }
 
 export function getUnitDisplay(unit: string): string {
@@ -110,7 +224,9 @@ export function isVolumeUnit(unit: string | null): boolean {
  * Asked POSITIVELY by everything that turns a line into grams, because
  * `convert` returns its input unchanged when the two units are in different
  * groups — so a length or an unrecognized unit reaching a g conversion would
- * come back as that many grams.
+ * come back as that many grams. `convertWithDensity` is the alternative: it
+ * answers null for exactly those cases, which is why `gramsForLine` can ask it
+ * instead of asking this first.
  */
 export function isWeightUnit(unit: string | null): boolean {
   if (!unit) return false;
@@ -305,6 +421,26 @@ export function convertParsedAmount(
   };
 }
 
+/**
+ * Apply a density-aware conversion to both ends of a range, or the value of a
+ * single. Null when the pairing cannot convert at all — the two ends fail on
+ * their units and never on their numbers, so one answer covers the amount.
+ */
+export function convertParsedAmountWithDensity(
+  amount: ParsedAmount,
+  fromUnit: string | null,
+  toUnit: string | null,
+  densityGPerMl: number | null,
+): ParsedAmount | null {
+  if (amount.kind === "single") {
+    const value = convertWithDensity(amount.value, fromUnit, toUnit, densityGPerMl);
+    return value == null ? null : { kind: "single", value };
+  }
+  const min = convertWithDensity(amount.min, fromUnit, toUnit, densityGPerMl);
+  const max = convertWithDensity(amount.max, fromUnit, toUnit, densityGPerMl);
+  return min == null || max == null ? null : { kind: "range", min, max };
+}
+
 /** Apply roundDecimal to both ends of a range, or the value of a single. */
 export function roundParsedAmount(a: ParsedAmount): ParsedAmount {
   return a.kind === "single"
@@ -416,6 +552,52 @@ export function snapParsedAmount(
 }
 
 /**
+ * Read an amount in another unit, the way a line shows it. Four cases, in the
+ * order they are decided:
+ *
+ *   - the unit it is already in: the amount itself, untouched. Converting would
+ *     multiply and divide by one constant and only incidentally land back on
+ *     the same number, and this case exists to show the recipe's own figure.
+ *   - another unit in the same group: converted and read onto the measuring
+ *     sizes, because its decimals are conversion residue — 45 ml IS 3.0433
+ *     tbsp, which reads as 3.
+ *   - across the density boundary: the same reading where the unit has a
+ *     lattice, and a glance-rounded figure where it has none. A cup of flour is
+ *     125.39 g and the line says 125 g; 200 g of it is 1.5951 cup and the line
+ *     says 1⅔, because rounding a size that landed on the lattice is precisely
+ *     what would take its glyph away.
+ *   - anything that cannot convert: null. The caller falls back to the
+ *     recipe's own unit.
+ *
+ * A cross-group figure is approximate several times over: the rounding, the
+ * reading (up to READING_TOLERANCE from the amount) and the density itself,
+ * which for flour is the difference between a scooped cup and a spooned one.
+ * Nothing here marks it, because the caller keeps the recipe's own figure on
+ * the line beside it — that, and not a tighter tolerance, is what makes an
+ * inexact headline safe.
+ */
+export function convertAmountForDisplay(
+  amount: ParsedAmount,
+  fromUnit: string | null,
+  toUnit: string | null,
+  densityGPerMl: number | null,
+): ParsedAmount | null {
+  if (fromUnit === toUnit) return amount;
+  const converted = convertParsedAmountWithDensity(amount, fromUnit, toUnit, densityGPerMl);
+  // Null already covers every unknown or unconvertible unit, so both groups are
+  // known from here and comparing them cannot read undefined === undefined.
+  if (!converted || !fromUnit || !toUnit) return null;
+  if (UNIT_DEFS[fromUnit].group === UNIT_DEFS[toUnit].group) {
+    return snapParsedAmount(converted, toUnit);
+  }
+  const read = (value: number) =>
+    snapToMeasuringSize(value, toUnit)?.value ?? roundForGlance(value);
+  return converted.kind === "single"
+    ? { kind: "single", value: read(converted.value) }
+    : { kind: "range", min: read(converted.min), max: read(converted.max) };
+}
+
+/**
  * Choose the unit an amount reads best in, and the size it reads as there.
  *
  * The unit a recipe stores is not the unit a cook measures in. 20 ml is 1.5 tbsp
@@ -518,12 +700,18 @@ export function readAmountInSystem(
   return { unit, amount: roundAmountForHint(convertParsedAmount(a, storedUnit, unit)) };
 }
 
-// A hint is read at a glance, so it carries no more digits than that.
+// A figure read at a glance carries no more digits than that: whole numbers
+// once there are two of them, one decimal below. Shared by the hint beside a
+// line and by a cross-group reading in a unit with no measuring sizes, which
+// are the two places a converted number stands on its own.
+function roundForGlance(value: number): number {
+  return roundDecimal(value, Math.abs(value) >= 10 ? 0 : 1);
+}
+
 function roundAmountForHint(a: ParsedAmount): ParsedAmount {
-  const round = (v: number) => roundDecimal(v, Math.abs(v) >= 10 ? 0 : 1);
   return a.kind === "single"
-    ? { kind: "single", value: round(a.value) }
-    : { kind: "range", min: round(a.min), max: round(a.max) };
+    ? { kind: "single", value: roundForGlance(a.value) }
+    : { kind: "range", min: roundForGlance(a.min), max: roundForGlance(a.max) };
 }
 
 export interface ParsedIngredient {
