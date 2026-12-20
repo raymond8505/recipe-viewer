@@ -1,8 +1,9 @@
 # Units, Readings, and the Unit Dropdown
 
-Everything here lives in `src/lib/units.ts`, which is pure and client-safe. Its one UI consumer is
-`IngredientItem` (the amount, the hint and the unit dropdown on every recipe line, in the detail view
-and in cooking mode alike); `nutritionMath` and `usda` are its other callers.
+Everything here lives in `src/lib/units.ts`, which is pure and client-safe. Its UI consumers are
+`IngredientItem` (the amount and the hint on every recipe line, in the detail view and in cooking
+mode alike) and the `UnitSelector` dropdown it renders; `nutritionMath` and `usda` are its other
+callers.
 
 ## A unit belongs to one of three groups, and a length crosses to nothing
 
@@ -96,8 +97,15 @@ first (restating a volume as another volume is the common ask), then the group a
 `label` is null when there is only one group, so a length line and an unknown unit render exactly the
 markup they always did.
 
+`UnitSelector` is the dropdown: a controlled component that takes the stored `unit` and
+`densityGPerMl`, works out the options itself, and reports a pick through `onChange`. The pick
+belongs to `IngredientItem`, which keeps it as the sticky `selectedUnit` and falls back to the
+recipe's unit when the pick can't convert. The option rules below are tested in
+`UnitSelector.test.tsx`, and its stories show each case with a live `convertAmountForDisplay`
+readout.
+
 A group the line cannot reach is **still returned**, marked `convertible: false` and labelled
-`Weight (no density)` (`NO_DENSITY_NOTE`). `IngredientItem` renders it as a disabled `<optgroup>`
+`Weight (no density)` (`NO_DENSITY_NOTE`). `UnitSelector` renders it as a disabled `<optgroup>`
 with disabled `<option>`s — the group is what a screen reader announces the reason from, the options
 are what a test reads it off. Two reasons it is disabled rather than dropped: a cook who came looking
 for grams learns the catalog cannot answer, where silence says nothing; and the control stays the
