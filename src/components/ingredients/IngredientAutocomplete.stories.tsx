@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { userEvent, fn, within } from "storybook/test";
-import { ingredientFixtures, makeIngredient } from "@/fixtures";
+import { ingredientRowFixtures, makeIngredient } from "@/fixtures";
 import type { IngredientKeywordMatch } from "@/types/ingredient";
 import type { UsdaSearchFood } from "@/lib/usda";
 import IngredientAutocomplete from "./IngredientAutocomplete";
@@ -8,7 +8,7 @@ import IngredientAutocomplete from "./IngredientAutocomplete";
 // In-memory stand-in for the trigram search route (the component's DI seam).
 async function fixtureSearch(q: string): Promise<IngredientKeywordMatch[]> {
   const query = q.toLowerCase();
-  return ingredientFixtures
+  return ingredientRowFixtures
     .filter(
       (ing) =>
         ing.name.toLowerCase().includes(query) ||
@@ -53,7 +53,7 @@ type Story = StoryObj<typeof IngredientAutocomplete>;
 /** Closed trigger showing the current catalog match. */
 export const Closed: Story = {
   args: {
-    value: { id: ingredientFixtures[0].id, name: ingredientFixtures[0].name },
+    value: { id: ingredientRowFixtures[0].id, name: ingredientRowFixtures[0].name },
   },
 };
 
@@ -69,7 +69,7 @@ export const Unmatched: Story = {
  */
 export const OpenWithResults: Story = {
   args: {
-    value: { id: ingredientFixtures[4].id, name: ingredientFixtures[4].name },
+    value: { id: ingredientRowFixtures[4].id, name: ingredientRowFixtures[4].name },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

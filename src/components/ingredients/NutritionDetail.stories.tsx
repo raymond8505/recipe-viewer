@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { userEvent, within } from "storybook/test";
 import {
-  ingredientFixtures,
+  ingredientRowFixtures,
   makeIngredientGroup,
   makeIngredientLines,
   makeMatchedIngredient,
@@ -16,7 +16,7 @@ import NutritionDetail from "./NutritionDetail";
 // so the autocomplete works in stories without a backend.
 async function fixtureSearch(q: string): Promise<IngredientKeywordMatch[]> {
   const query = q.toLowerCase();
-  return ingredientFixtures
+  return ingredientRowFixtures
     .filter(
       (ing) =>
         ing.name.toLowerCase().includes(query) ||
@@ -42,7 +42,7 @@ async function fixtureUsdaSearch(q: string): Promise<UsdaSearchFood[]> {
   ];
 }
 
-const [cumin, flour, oliveOil, salt, onion] = ingredientFixtures;
+const [cumin, flour, oliveOil, salt, onion] = ingredientRowFixtures;
 
 const meta: Meta<typeof NutritionDetail> = {
   component: NutritionDetail,

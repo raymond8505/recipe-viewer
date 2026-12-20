@@ -7,7 +7,7 @@ import {
   fetchIngredients,
   updateIngredient,
 } from "@/lib/api/ingredients";
-import { ingredientFixtures, makeIngredient } from "@/fixtures";
+import { ingredientRowFixtures, makeIngredient } from "@/fixtures";
 import { scaleNutritionToGrams } from "@/lib/nutritionMath";
 import { formatAmount } from "@/lib/units";
 import type { IngredientRow } from "@/types/ingredient";
@@ -19,8 +19,8 @@ vi.mock("@/lib/api/ingredients", () => ({
   deleteIngredient: vi.fn(),
 }));
 
-const cumin = ingredientFixtures[0]; // "cumin seed" — carries a last_checked
-const flour = ingredientFixtures[1]; // "all-purpose flour" — never checked
+const cumin = ingredientRowFixtures[0]; // "cumin seed" — carries a last_checked
+const flour = ingredientRowFixtures[1]; // "all-purpose flour" — never checked
 
 /** The `<tr>` an ingredient's cells live in, by its Name input's label. */
 function rowFor(name: string): HTMLElement {
@@ -28,7 +28,7 @@ function rowFor(name: string): HTMLElement {
 }
 
 function renderTable(
-  rows = ingredientFixtures.slice(0, 2),
+  rows = ingredientRowFixtures.slice(0, 2),
   initialQuery?: string,
 ) {
   return render(
@@ -59,7 +59,7 @@ describe("IngredientsTable", () => {
   // deep link (the nutrition breakdown links here per matched line) must show
   // its term without re-fetching what the server already sent.
   it("seeds the search box from initialQuery without re-fetching", () => {
-    renderTable(ingredientFixtures.slice(0, 1), "cumin seed");
+    renderTable(ingredientRowFixtures.slice(0, 1), "cumin seed");
 
     expect(screen.getByLabelText("Search ingredients")).toHaveValue(
       "cumin seed",
@@ -174,7 +174,7 @@ describe("IngredientsTable", () => {
   it("defaults a portionless ingredient to a 100 g serving with per-100 g values", () => {
     // yellow onion has food_portions: null → the row falls back to 100 g, so the
     // nutrition shown IS the stored per-100 g figure (identity scaling).
-    const onion = ingredientFixtures[4];
+    const onion = ingredientRowFixtures[4];
     renderTable([onion]);
 
     expect(screen.getByText("100 g")).toBeInTheDocument();
@@ -388,7 +388,7 @@ describe("IngredientsTable", () => {
 
   it("searches server-side on submit", async () => {
     vi.mocked(fetchIngredients).mockResolvedValueOnce({
-      data: [ingredientFixtures[1]],
+      data: [ingredientRowFixtures[1]],
       count: 1,
     });
     renderTable();
@@ -428,7 +428,7 @@ describe("IngredientsTable", () => {
     await waitFor(() => expect(button).toBeDisabled());
     expect(button).not.toHaveTextContent("Search");
 
-    resolveFetch!({ data: [ingredientFixtures[1]], count: 1 });
+    resolveFetch!({ data: [ingredientRowFixtures[1]], count: 1 });
     await waitFor(() => expect(button).toBeEnabled());
     expect(button).toHaveTextContent("Search");
   });

@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import IngredientItem from "@/components/IngredientItem";
-import { ingredientFixtures, makeScaledIngredient as makeIngredient } from "@/fixtures";
-
 // Real catalog rows, for the lines that must carry a density: USDA-derived
 // 0.53 g/ml for flour and 0.92 for olive oil, and the deliberate null on onion.
-const [, flour, oliveOil, , onion] = ingredientFixtures;
+import {
+  flourRowFixture,
+  oliveOilRowFixture,
+  yellowOnionRowFixture,
+  makeScaledIngredient as makeIngredient,
+} from "@/fixtures";
 
 describe("IngredientItem — rendering", () => {
   it("renders amount and rest for unit-less ingredients", () => {
@@ -534,7 +537,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
   it("hands the line's density to its unit select", () => {
     // The one fact the line owns about the options: with flour's density in
     // hand, the weights are enabled.
-    render(<IngredientItem ingredient={makeIngredient("2 cups flour", 1, flour)} />);
+    render(<IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} />);
     const g = Array.from(unitSelect().options).find((o) => o.value === "g");
     expect(g?.disabled).toBe(false);
   });
@@ -542,7 +545,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
   it("converts a volume to a weight through the density", () => {
     // 2 cups of flour at 0.53 g/ml is 250.78 g, read at a glance as 251.
     const { container } = render(
-      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flour)} />,
+      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} />,
     );
     fireEvent.change(unitSelect(), { target: { value: "g" } });
     expect(container.textContent).toContain("251");
@@ -555,7 +558,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
   it("reads a weight onto a measuring size, glyph and all", () => {
     // 200 g of flour is 1.5951 cup, whose nearest size in the drawer is 1⅔.
     const { container } = render(
-      <IngredientItem ingredient={makeIngredient("200 g flour", 1, flour)} />,
+      <IngredientItem ingredient={makeIngredient("200 g flour", 1, flourRowFixture)} />,
     );
     fireEvent.change(unitSelect(), { target: { value: "cup" } });
     expect(container.textContent).toContain("1⅔");
@@ -566,7 +569,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
   it("glance-rounds a reading in a unit with no measuring sizes", () => {
     // A tablespoon of olive oil is 13.604 g, and the line says 14.
     const { container } = render(
-      <IngredientItem ingredient={makeIngredient("1 tbsp olive oil", 1, oliveOil)} />,
+      <IngredientItem ingredient={makeIngredient("1 tbsp olive oil", 1, oliveOilRowFixture)} />,
     );
     fireEvent.change(unitSelect(), { target: { value: "g" } });
     expect(container.textContent).toContain("14");
@@ -576,7 +579,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
   it("anchors in the recipe's own unit after a cross-group edit", () => {
     const onAnchor = vi.fn();
     render(
-      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flour)} onAnchor={onAnchor} />,
+      <IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} onAnchor={onAnchor} />,
     );
     fireEvent.change(unitSelect(), { target: { value: "g" } });
     fireEvent.click(screen.getByRole("button", { name: /edit amount/i }));
@@ -595,7 +598,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
     const onAnchor = vi.fn();
     render(
       <IngredientItem
-        ingredient={makeIngredient("1 tbsp olive oil", 1, oliveOil)}
+        ingredient={makeIngredient("1 tbsp olive oil", 1, oliveOilRowFixture)}
         onAnchor={onAnchor}
       />,
     );
@@ -613,7 +616,7 @@ describe("IngredientItem — restating a line across the density boundary", () =
     const onAnchor = vi.fn();
     render(
       <IngredientItem
-        ingredient={makeIngredient("1 cup onion, diced", 1, onion)}
+        ingredient={makeIngredient("1 cup onion, diced", 1, yellowOnionRowFixture)}
         onAnchor={onAnchor}
       />,
     );
@@ -631,14 +634,14 @@ describe("IngredientItem — restating a line across the density boundary", () =
   // density in scope, dropping readAsMeasure's volume-only guard would render
   // "454 g lean ground chicken" as "2 cup" by default.
   it("leaves the default reading where it was, density or no density", () => {
-    const weight = render(<IngredientItem ingredient={makeIngredient("200 g flour", 1, flour)} />);
+    const weight = render(<IngredientItem ingredient={makeIngredient("200 g flour", 1, flourRowFixture)} />);
     expect(unitSelect().value).toBe("g");
     expect(weight.container.textContent).toContain("200");
     weight.unmount();
 
     // A volume still auto-reads onto the measuring sizes, not into grams:
     // 45 ml is 3.0433 tbsp, which reads as 3 tbsp.
-    render(<IngredientItem ingredient={makeIngredient("45 ml milk", 1, flour)} />);
+    render(<IngredientItem ingredient={makeIngredient("45 ml milk", 1, flourRowFixture)} />);
     expect(unitSelect().value).toBe("tbsp");
   });
 });

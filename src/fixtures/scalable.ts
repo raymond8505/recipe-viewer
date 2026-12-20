@@ -141,7 +141,7 @@ export function makeNutritionRecipe(
  * Pass a catalog row and the line is matched to it, which is how a line comes by
  * a `densityGPerMl` — exactly as it is how a line comes by nutrition. Without
  * one the line is unmatched: no density, so it restates only within its own
- * unit group. `ingredientFixtures` carries real densities (flour 0.53, olive oil
+ * unit group. `ingredientRowFixtures` carries real densities (flour 0.53, olive oil
  * 0.92) and one deliberate null (yellow onion).
  */
 export function makeScaledIngredient(

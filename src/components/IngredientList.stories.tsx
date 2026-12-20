@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 import IngredientList from "./IngredientList";
 import {
-  ingredientFixtures,
+  ingredientRowFixtures,
   makeIngredientLines,
   makeMatchedIngredient,
   makeScalableRecipe,
@@ -68,9 +68,9 @@ export const MatchedToTheCatalog: Story = {
   args: {
     groups: makeScalableRecipe({
       ingredients: makeIngredientLines([
-        makeMatchedIngredient("2 cups flour", ingredientFixtures[1]),
-        makeMatchedIngredient("1 tbsp olive oil", ingredientFixtures[2]),
-        makeMatchedIngredient("1 cup onion, diced", ingredientFixtures[4]),
+        makeMatchedIngredient("2 cups flour", ingredientRowFixtures[1]),
+        makeMatchedIngredient("1 tbsp olive oil", ingredientRowFixtures[2]),
+        makeMatchedIngredient("1 cup onion, diced", ingredientRowFixtures[4]),
       ]),
     }).groupedIngredients,
   },

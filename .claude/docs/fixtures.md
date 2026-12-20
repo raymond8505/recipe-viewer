@@ -10,7 +10,7 @@ or shaped goes here. Files are named `src/fixtures/<topic>.ts` with a barrel at 
 | Module | Exports |
 | --- | --- |
 | `recipes` | `recipeFixtures` (5 real production recipes with Supabase image URLs; `[2]` carries three ingredient groups and two instruction groups), `makeRecipe(id, name, overrides?)` (`ingredients: []` and `instructions: []` by default), `makeNutritionRecipeRow(id, name, total, overrides?)` (a row that resolves nutrition) |
-| `ingredients` | `ingredientFixtures` (real USDA per-100g figures), `makeIngredient` (catalog row), `makeRecipeIngredient(text, overrides?)` (an entity — id `ri-<slug of text>`, parse fields from the deterministic parser), `makeMatchedIngredient(text, catalogRow, overrides?)`, `makeKeywordMatch(id, name, overrides?)` (a `search_ingredients_keyword` hit — catalog columns plus a raw trigram `similarity`, defaulting to 1), `makeIngredientGroup(name \| undefined, items)`, `makeIngredientLines(texts)` (one nameless group), `makeNutritionLines(total, text?)` (one matched line contributing exactly the whole-recipe `total`), `makeRecipeIngredientRow(recipeId, n, overrides?)` (a table row, for repo tests), `matchedLinesScenario` |
+| `ingredients` | the catalog rows `cuminSeedRowFixture`, `flourRowFixture`, `oliveOilRowFixture`, `kosherSaltRowFixture`, `yellowOnionRowFixture` (real USDA per-100g figures) and `ingredientRowFixtures` (all five, in that order), `makeIngredient` (catalog row), `makeRecipeIngredient(text, overrides?)` (an entity — id `ri-<slug of text>`, parse fields from the deterministic parser), `makeMatchedIngredient(text, catalogRow, overrides?)`, `makeKeywordMatch(id, name, overrides?)` (a `search_ingredients_keyword` hit — catalog columns plus a raw trigram `similarity`, defaulting to 1), `makeIngredientGroup(name \| undefined, items)`, `makeIngredientLines(texts)` (one nameless group), `makeNutritionLines(total, text?)` (one matched line contributing exactly the whole-recipe `total`), `makeRecipeIngredientRow(recipeId, n, overrides?)` (a table row, for repo tests), `matchedLinesScenario` |
 | `instructions` | `makeStep(text, overrides?)` (put the timer — `name` + `seconds` — in overrides), `makeInstructionGroup(name \| undefined, steps)` (texts or ready-made steps), `makeSteps(texts)` (one nameless group) |
 | `rescrape` | `rescrapeFixture: SchemaOrgRecipe` (what the webhook returns), `rescrapeResponseFixture` (what `/rescrape` hands the client: `schema` + input groups + instruction groups), `rescrapeSavedFixture` (what `/update` echoes: `schema` + hydrated groups + instruction groups) |
 | `nutrition` | `fullSchemaNutrition` (all ten Schema.org nutrients), `sparseSchemaNutrition`, their parsed forms `fullNutrientValues` / `sparseNutrientValues`, and the whole-recipe catalog totals `fullCatalogTotal` / `sparseCatalogTotal` (the same figures × 4 servings) |
@@ -23,8 +23,12 @@ or shaped goes here. Files are named `src/fixtures/<topic>.ts` with a barrel at 
 way. `makeScaledIngredient`'s third argument matches the line to a row, and a line's
 `densityGPerMl` is what lets it be restated across the volume/weight boundary — without one it
 offers its own unit group and the other group disabled (see [units.md](units.md)).
-`ingredientFixtures` carries real USDA-derived densities (cumin 0.42, flour 0.53, olive oil 0.92,
-salt 1.2) and one deliberate null, yellow onion, which is the ready-made no-density case.
+The catalog rows carry real USDA-derived densities (cumin 0.42, flour 0.53, olive oil 0.92,
+salt 1.2) and one deliberate null, `yellowOnionRowFixture`, which is the ready-made no-density case.
+
+**Import a catalog row by its name**, never by its position in `ingredientRowFixtures` — `[1]` or
+`const [, flour] = …` makes the reader count to learn which food a line is matched to. The array is
+for a caller that wants the set itself: a table's rows, a search over the catalog.
 
 Ingredient groups in a story or test are built from text: `makeIngredientLines(["2 cups flour"])` for an ungrouped list, `makeIngredientGroup("Sauce", [...])` per named group, `makeMatchedIngredient(text, catalogRow)` when the line must carry its catalog data. The entity's id is derived from its text, so an assertion can name a line without a lookup; pass `id` in the overrides when two lines share their text. Instruction groups follow the same shape: `makeSteps(["Boil."])` for a nameless run, `makeInstructionGroup("Sauce", ["Simmer.", makeStep("Rest.", { name: "Rest", seconds: 60 })])` per named group.
 

@@ -8,7 +8,7 @@ import {
 import { schemaNutritionToValues } from "@/lib/nutritionMath";
 import {
   fullNutrientValues,
-  ingredientFixtures,
+  ingredientRowFixtures,
   sparseNutrientValues,
 } from "@/fixtures";
 
@@ -192,7 +192,7 @@ describe("NutritionFactsLabel", () => {
     // point of sharing the row model. Narrowed to the two minerals under test so
     // the assertions can't be satisfied by some other row carrying "mg".
     const { calories_kcal, potassium_mg, iron_mg } =
-      ingredientFixtures[0].nutrition!;
+      ingredientRowFixtures[0].nutrition!;
     render(
       <NutritionFactsLabel
         data={ingredientNutritionRows({ calories_kcal, potassium_mg, iron_mg })}

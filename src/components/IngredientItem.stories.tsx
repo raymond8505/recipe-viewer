@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { userEvent, fn } from "storybook/test";
 import IngredientItem from "./IngredientItem";
-import { ingredientFixtures, makeScaledIngredient as scaled } from "@/fixtures";
+import {
+  flourRowFixture,
+  oliveOilRowFixture,
+  makeScaledIngredient as scaled,
+} from "@/fixtures";
 
 // A line restates itself across the volume/weight boundary only when the
 // catalog knows its food's density, and `scaled` takes a catalog row to give it
@@ -9,7 +13,6 @@ import { ingredientFixtures, makeScaledIngredient as scaled } from "@/fixtures";
 // dropdown carries the other group disabled, under a label saying why. That is
 // the common case on a recipe page, which is why it is also the default here.
 // What the dropdown offers in each case is documented in UnitSelector's stories.
-const [, flour, oliveOil] = ingredientFixtures;
 
 const meta: Meta<typeof IngredientItem> = {
   component: IngredientItem,
@@ -178,7 +181,7 @@ export const CrossGroupConversion: Story = {
       },
     },
   },
-  args: { ingredient: scaled("2 cups flour", 1, flour) },
+  args: { ingredient: scaled("2 cups flour", 1, flourRowFixture) },
   play: async ({ canvas }) => {
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "g");
   },
@@ -193,7 +196,7 @@ export const WeightReadAsAMeasure: Story = {
       },
     },
   },
-  args: { ingredient: scaled("200 g flour", 1, flour) },
+  args: { ingredient: scaled("200 g flour", 1, flourRowFixture) },
   play: async ({ canvas }) => {
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "cup");
   },
@@ -208,7 +211,7 @@ export const GlanceRoundedWeight: Story = {
       },
     },
   },
-  args: { ingredient: scaled("1 tbsp olive oil", 1, oliveOil) },
+  args: { ingredient: scaled("1 tbsp olive oil", 1, oliveOilRowFixture) },
   play: async ({ canvas }) => {
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "g");
   },

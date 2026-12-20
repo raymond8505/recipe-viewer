@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { ScalableRecipe, formatScaledIngredient } from "@/lib/ScalableRecipe";
 import {
-  ingredientFixtures,
+  flourRowFixture,
   makeIngredientLines,
   makeMatchedIngredient,
   makeScalableRecipe,
   scalableBaseIngredients,
   weighedYieldColumns,
+  yellowOnionRowFixture,
 } from "@/fixtures";
 import { ingredientTexts } from "@/lib/recipeIngredients";
 
@@ -96,15 +97,12 @@ describe("ScalableRecipe — construction", () => {
 // prop — so what the constructor reads off the hydrated entity is the whole
 // wiring.
 describe("ScalableRecipe — the density a line carries", () => {
-  const flour = ingredientFixtures[1];
-  const onion = ingredientFixtures[4];
-
   const withLines = (...lines: Parameters<typeof makeIngredientLines>[0]) =>
     makeScalableRecipe({ ingredients: makeIngredientLines(lines) });
 
   it("takes a matched line's density from its catalog row", () => {
-    expect(flour.density_g_per_ml).toBe(0.53);
-    const r = withLines(makeMatchedIngredient("2 cups flour", flour));
+    expect(flourRowFixture.density_g_per_ml).toBe(0.53);
+    const r = withLines(makeMatchedIngredient("2 cups flour", flourRowFixture));
     expect(r.ingredients[0].densityGPerMl).toBe(0.53);
   });
 
@@ -113,15 +111,15 @@ describe("ScalableRecipe — the density a line carries", () => {
   });
 
   it("is null for a line matched to a row the catalog has no density for", () => {
-    expect(onion.density_g_per_ml).toBeNull();
-    const r = withLines(makeMatchedIngredient("1 onion, diced", onion));
+    expect(yellowOnionRowFixture.density_g_per_ml).toBeNull();
+    const r = withLines(makeMatchedIngredient("1 onion, diced", yellowOnionRowFixture));
     expect(r.ingredients[0].densityGPerMl).toBeNull();
   });
 
   // It belongs to the food, not to the amount, so nothing about scaling or
   // anchoring touches it.
   it("survives scaling and anchoring", () => {
-    const r = withLines(makeMatchedIngredient("2 cups flour", flour));
+    const r = withLines(makeMatchedIngredient("2 cups flour", flourRowFixture));
     expect(r.scalePortionsTo(8).ingredients[0].densityGPerMl).toBe(0.53);
     expect(r.anchorIngredientAmount(0, 3).ingredients[0].densityGPerMl).toBe(0.53);
   });

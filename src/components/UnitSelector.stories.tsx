@@ -2,12 +2,10 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { useState } from "react";
 import { userEvent } from "storybook/test";
 import UnitSelector from "./UnitSelector";
-import { ingredientFixtures } from "@/fixtures";
-import { convertAmountForDisplay, formatMeasureAmount, getUnitDisplay, parseAmountToken } from "@/lib/units";
-
 // Densities come from real catalog rows: flour 0.53 g/ml, olive oil 0.92, and
 // the deliberate null on yellow onion.
-const [, flour, oliveOil, , onion] = ingredientFixtures;
+import { flourRowFixture, oliveOilRowFixture, yellowOnionRowFixture } from "@/fixtures";
+import { convertAmountForDisplay, formatMeasureAmount, getUnitDisplay, parseAmountToken } from "@/lib/units";
 
 /**
  * Holds the pick, and reads the amount out in it through the same
@@ -93,7 +91,7 @@ export const VolumeToWeight: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="2" unit="cup" densityGPerMl={flour.density_g_per_ml} rest={flour.name} />,
+  render: () => <ConversionDemo amount="2" unit="cup" densityGPerMl={flourRowFixture.density_g_per_ml} rest={flourRowFixture.name} />,
   play: pick("g"),
 };
 
@@ -106,7 +104,7 @@ export const WeightToVolume: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="200" unit="g" densityGPerMl={flour.density_g_per_ml} rest={flour.name} />,
+  render: () => <ConversionDemo amount="200" unit="g" densityGPerMl={flourRowFixture.density_g_per_ml} rest={flourRowFixture.name} />,
   play: pick("cup"),
 };
 
@@ -119,7 +117,7 @@ export const GlanceRoundedWeight: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="1" unit="tbsp" densityGPerMl={oliveOil.density_g_per_ml} rest={oliveOil.name} />,
+  render: () => <ConversionDemo amount="1" unit="tbsp" densityGPerMl={oliveOilRowFixture.density_g_per_ml} rest={oliveOilRowFixture.name} />,
   play: pick("g"),
 };
 
@@ -132,7 +130,7 @@ export const NoDensityCatalogRow: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="1" unit="cup" densityGPerMl={onion.density_g_per_ml} rest={`${onion.name}, diced`} />,
+  render: () => <ConversionDemo amount="1" unit="cup" densityGPerMl={yellowOnionRowFixture.density_g_per_ml} rest={`${yellowOnionRowFixture.name}, diced`} />,
 };
 
 export const LengthCrossesNothing: Story = {
@@ -144,7 +142,7 @@ export const LengthCrossesNothing: Story = {
       },
     },
   },
-  render: () => <ConversionDemo amount="2" unit="inch" densityGPerMl={flour.density_g_per_ml} rest="piece ginger" />,
+  render: () => <ConversionDemo amount="2" unit="inch" densityGPerMl={flourRowFixture.density_g_per_ml} rest="piece ginger" />,
   play: pick("cm"),
 };
 

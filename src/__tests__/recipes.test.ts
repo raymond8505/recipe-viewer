@@ -56,7 +56,7 @@ import {
 } from "@/lib/recipes";
 import { recipeToMarkdown } from "@/lib/format";
 import {
-  ingredientFixtures,
+  ingredientRowFixtures,
   makeInstructionGroup,
   makeRecipeIngredientRow,
   makeStep,
@@ -1319,7 +1319,7 @@ describe("updateRecipeRow", () => {
   it("returns the recipe hydrated from the rows it just wrote, catalog attached", async () => {
     mockLines();
     mockGetCatalogForRows.mockResolvedValue(
-      new Map([["ing-cumin", ingredientFixtures[0]]]),
+      new Map([["ing-cumin", ingredientRowFixtures[0]]]),
     );
 
     const saved = await updateRecipeRow("r1", {
@@ -1335,7 +1335,7 @@ describe("updateRecipeRow", () => {
       quantity: 2,
       ingredient_id: "ing-cumin",
     });
-    expect(saved.ingredients[0].ingredients[0].ingredient).toBe(ingredientFixtures[0]);
+    expect(saved.ingredients[0].ingredients[0].ingredient).toBe(ingredientRowFixtures[0]);
   });
 
   it("never writes the dead recipeIngredient key back into the blob", async () => {
@@ -1685,7 +1685,7 @@ describe("recipe instructions column", () => {
 // so everything above it sees RecipeIngredientGroup[].
 // ---------------------------------------------------------------------------
 describe("recipe ingredients hydration", () => {
-  const cumin = ingredientFixtures[0];
+  const cumin = ingredientRowFixtures[0];
   const storedRow = {
     id: "r1",
     url: "https://example.com",

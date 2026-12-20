@@ -6,7 +6,7 @@ import {
 } from "@/components/nutrition/labelRows";
 import { NUTRITION_COLUMNS } from "@/components/ingredients/nutritionColumns";
 import { NUTRIENT_FIELDS, schemaNutritionToValues } from "@/lib/nutritionMath";
-import { fullNutrientValues, ingredientFixtures } from "@/fixtures";
+import { fullNutrientValues, ingredientRowFixtures } from "@/fixtures";
 
 /** Every row on a label, in the order it renders. */
 const allRows = (d: LabelData) => [...d.fats, ...d.carbs, ...d.micros];
@@ -58,7 +58,7 @@ describe("recipeNutritionRows", () => {
 });
 
 describe("ingredientNutritionRows", () => {
-  const cumin = ingredientFixtures[0].nutrition!;
+  const cumin = ingredientRowFixtures[0].nutrition!;
 
   it("covers every catalog nutrient exactly once across calories and rows", () => {
     // Replaces the old nutritionFacts.test.ts coverage check: a nutrient added

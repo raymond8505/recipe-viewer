@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { userEvent, within } from "storybook/test";
-import { ingredientFixtures } from "@/fixtures";
+import { ingredientRowFixtures } from "@/fixtures";
 import { toPortionDrafts } from "./portions";
 import NutritionFactsPreview from "./NutritionFactsPreview";
 
@@ -8,7 +8,7 @@ import NutritionFactsPreview from "./NutritionFactsPreview";
 // shows), so the TbspServing play() genuinely changes what renders — a valid
 // visual transition per Story Discipline, not a callback assertion.
 
-const cumin = ingredientFixtures[0];
+const cumin = ingredientRowFixtures[0];
 
 function draftNutrition(row: typeof cumin): Record<string, string> {
   return Object.fromEntries(

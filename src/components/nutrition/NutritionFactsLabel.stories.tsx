@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import {
   fullNutrientValues,
-  ingredientFixtures,
+  ingredientRowFixtures,
   sparseNutrientValues,
 } from "@/fixtures";
 import { scaleNutritionToGrams } from "@/lib/nutritionMath";
@@ -12,8 +12,8 @@ import { ingredientNutritionRows, recipeNutritionRows } from "./labelRows";
 // portion-picking interaction lives in NutritionFactsPreview's stories and the
 // summary/label toggle in NutritionPanel's.
 
-const cumin = ingredientFixtures[0];
-const kosherSalt = ingredientFixtures[3];
+const cumin = ingredientRowFixtures[0];
+const kosherSalt = ingredientRowFixtures[3];
 
 const meta: Meta<typeof NutritionFactsLabel> = {
   component: NutritionFactsLabel,

@@ -1,12 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import UnitSelector from "@/components/UnitSelector";
-import { ingredientFixtures } from "@/fixtures";
-import { NO_DENSITY_NOTE } from "@/lib/units";
-
 // Real catalog rows: USDA-derived 0.53 g/ml for flour, and the deliberate null
 // on onion.
-const [, flour, , , onion] = ingredientFixtures;
+import { flourRowFixture, yellowOnionRowFixture } from "@/fixtures";
+import { NO_DENSITY_NOTE } from "@/lib/units";
 
 const unitSelect = () => screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
 const optionValues = () => Array.from(unitSelect().options).map((o) => o.value);
@@ -35,7 +33,7 @@ describe("UnitSelector — the units on offer", () => {
 
   it("offers the other group, the line's own group first", () => {
     const { container } = render(
-      <UnitSelector unit="cup" densityGPerMl={flour.density_g_per_ml} value="cup" onChange={vi.fn()} />,
+      <UnitSelector unit="cup" densityGPerMl={flourRowFixture.density_g_per_ml} value="cup" onChange={vi.fn()} />,
     );
     expect(optionValues()).toEqual([
       "tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal", "ml", "l",
@@ -46,7 +44,7 @@ describe("UnitSelector — the units on offer", () => {
 
   it("offers the volumes to a weight line, its own group first", () => {
     const { container } = render(
-      <UnitSelector unit="g" densityGPerMl={flour.density_g_per_ml} value="g" onChange={vi.fn()} />,
+      <UnitSelector unit="g" densityGPerMl={flourRowFixture.density_g_per_ml} value="g" onChange={vi.fn()} />,
     );
     expect(optionValues().slice(0, 5)).toEqual(["oz", "lb", "g", "kg", "tsp"]);
     expect(labelsOf(container)).toEqual(["Weight", "Volume"]);
@@ -54,7 +52,7 @@ describe("UnitSelector — the units on offer", () => {
 
   it("disables the other group, and names why, when the catalog has no density", () => {
     const { container } = render(
-      <UnitSelector unit="cup" densityGPerMl={onion.density_g_per_ml} value="cup" onChange={vi.fn()} />,
+      <UnitSelector unit="cup" densityGPerMl={yellowOnionRowFixture.density_g_per_ml} value="cup" onChange={vi.fn()} />,
     );
     expect(labelsOf(container)).toEqual(["Volume", `Weight (${NO_DENSITY_NOTE})`]);
     const byValue = new Map(Array.from(unitSelect().options).map((o) => [o.value, o.disabled]));
@@ -75,7 +73,7 @@ describe("UnitSelector — the units on offer", () => {
   // into 2 grams — not even for a food whose density is known.
   it("offers a length line nothing but lengths, density or not", () => {
     const { container } = render(
-      <UnitSelector unit="inch" densityGPerMl={flour.density_g_per_ml} value="inch" onChange={vi.fn()} />,
+      <UnitSelector unit="inch" densityGPerMl={flourRowFixture.density_g_per_ml} value="inch" onChange={vi.fn()} />,
     );
     expect(optionValues()).toEqual(["mm", "cm", "inch"]);
     // One group on offer needs no heading, so the markup is what it always was.
@@ -106,7 +104,7 @@ describe("UnitSelector — picking a unit", () => {
 
   it("reports the picked unit", () => {
     const onChange = vi.fn();
-    render(<UnitSelector unit="cup" densityGPerMl={flour.density_g_per_ml} value="cup" onChange={onChange} />);
+    render(<UnitSelector unit="cup" densityGPerMl={flourRowFixture.density_g_per_ml} value="cup" onChange={onChange} />);
     fireEvent.change(unitSelect(), { target: { value: "g" } });
     expect(onChange).toHaveBeenCalledWith("g");
   });
