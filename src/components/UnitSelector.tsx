@@ -20,23 +20,27 @@ export default function UnitSelector({ unit, densityGPerMl, value, onChange }: U
   return (
     <select
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(event) => onChange(event.target.value)}
       className="bg-transparent appearance-none border-0 p-0 underline underline-offset-2 decoration-brand focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand rounded-sm"
       aria-label="unit"
     >
-      {optionGroups.map((g) => {
+      {optionGroups.map((optionGroup) => {
         // `disabled` goes on the options as well as the group: the group
         // is what a screen reader announces the reason from, and the
         // options are what a test can read it off.
-        const options = g.units.map((u) => (
-          <option key={u} value={u} disabled={!g.convertible}>
-            {getUnitDisplay(u)}
+        const options = optionGroup.units.map((unitKey) => (
+          <option key={unitKey} value={unitKey} disabled={!optionGroup.convertible}>
+            {getUnitDisplay(unitKey)}
           </option>
         ));
-        return g.label === null ? (
-          <Fragment key={g.group ?? "ungrouped"}>{options}</Fragment>
+        return optionGroup.label === null ? (
+          <Fragment key={optionGroup.group ?? "ungrouped"}>{options}</Fragment>
         ) : (
-          <optgroup key={g.label} label={g.label} disabled={!g.convertible}>
+          <optgroup
+            key={optionGroup.label}
+            label={optionGroup.label}
+            disabled={!optionGroup.convertible}
+          >
             {options}
           </optgroup>
         );

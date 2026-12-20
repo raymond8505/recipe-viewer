@@ -7,9 +7,9 @@ import { flourRowFixture, yellowOnionRowFixture } from "@/fixtures";
 import { NO_DENSITY_NOTE } from "@/lib/units";
 
 const unitSelect = () => screen.getByRole("combobox", { name: "unit" }) as HTMLSelectElement;
-const optionValues = () => Array.from(unitSelect().options).map((o) => o.value);
+const optionValues = () => Array.from(unitSelect().options).map((option) => option.value);
 const labelsOf = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll("optgroup")).map((g) => g.label);
+  Array.from(container.querySelectorAll("optgroup")).map((optgroup) => optgroup.label);
 
 describe("UnitSelector — the units on offer", () => {
   it("includes all volume units as options", () => {
@@ -55,7 +55,7 @@ describe("UnitSelector — the units on offer", () => {
       <UnitSelector unit="cup" densityGPerMl={yellowOnionRowFixture.density_g_per_ml} value="cup" onChange={vi.fn()} />,
     );
     expect(labelsOf(container)).toEqual(["Volume", `Weight (${NO_DENSITY_NOTE})`]);
-    const byValue = new Map(Array.from(unitSelect().options).map((o) => [o.value, o.disabled]));
+    const byValue = new Map(Array.from(unitSelect().options).map((option) => [option.value, option.disabled]));
     expect(byValue.get("cup")).toBe(false);
     expect(byValue.get("g")).toBe(true);
     expect(byValue.get("kg")).toBe(true);

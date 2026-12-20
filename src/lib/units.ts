@@ -427,17 +427,17 @@ export function convertParsedAmount(
  * their units and never on their numbers, so one answer covers the amount.
  */
 export function convertParsedAmountWithDensity(
-  a: ParsedAmount,
-  from: string | null,
-  to: string | null,
+  amount: ParsedAmount,
+  fromUnit: string | null,
+  toUnit: string | null,
   densityGPerMl: number | null,
 ): ParsedAmount | null {
-  if (a.kind === "single") {
-    const value = convertWithDensity(a.value, from, to, densityGPerMl);
+  if (amount.kind === "single") {
+    const value = convertWithDensity(amount.value, fromUnit, toUnit, densityGPerMl);
     return value == null ? null : { kind: "single", value };
   }
-  const min = convertWithDensity(a.min, from, to, densityGPerMl);
-  const max = convertWithDensity(a.max, from, to, densityGPerMl);
+  const min = convertWithDensity(amount.min, fromUnit, toUnit, densityGPerMl);
+  const max = convertWithDensity(amount.max, fromUnit, toUnit, densityGPerMl);
   return min == null || max == null ? null : { kind: "range", min, max };
 }
 
@@ -577,18 +577,21 @@ export function snapParsedAmount(
  * inexact headline safe.
  */
 export function convertAmountForDisplay(
-  a: ParsedAmount,
-  from: string | null,
-  to: string | null,
+  amount: ParsedAmount,
+  fromUnit: string | null,
+  toUnit: string | null,
   densityGPerMl: number | null,
 ): ParsedAmount | null {
-  if (from === to) return a;
-  const converted = convertParsedAmountWithDensity(a, from, to, densityGPerMl);
+  if (fromUnit === toUnit) return amount;
+  const converted = convertParsedAmountWithDensity(amount, fromUnit, toUnit, densityGPerMl);
   // Null already covers every unknown or unconvertible unit, so both groups are
   // known from here and comparing them cannot read undefined === undefined.
-  if (!converted || !from || !to) return null;
-  if (UNIT_DEFS[from].group === UNIT_DEFS[to].group) return snapParsedAmount(converted, to);
-  const read = (v: number) => snapToMeasuringSize(v, to)?.value ?? roundForGlance(v);
+  if (!converted || !fromUnit || !toUnit) return null;
+  if (UNIT_DEFS[fromUnit].group === UNIT_DEFS[toUnit].group) {
+    return snapParsedAmount(converted, toUnit);
+  }
+  const read = (value: number) =>
+    snapToMeasuringSize(value, toUnit)?.value ?? roundForGlance(value);
   return converted.kind === "single"
     ? { kind: "single", value: read(converted.value) }
     : { kind: "range", min: read(converted.min), max: read(converted.max) };
@@ -701,8 +704,8 @@ export function readAmountInSystem(
 // once there are two of them, one decimal below. Shared by the hint beside a
 // line and by a cross-group reading in a unit with no measuring sizes, which
 // are the two places a converted number stands on its own.
-function roundForGlance(v: number): number {
-  return roundDecimal(v, Math.abs(v) >= 10 ? 0 : 1);
+function roundForGlance(value: number): number {
+  return roundDecimal(value, Math.abs(value) >= 10 ? 0 : 1);
 }
 
 function roundAmountForHint(a: ParsedAmount): ParsedAmount {

@@ -538,8 +538,8 @@ describe("IngredientItem — restating a line across the density boundary", () =
     // The one fact the line owns about the options: with flour's density in
     // hand, the weights are enabled.
     render(<IngredientItem ingredient={makeIngredient("2 cups flour", 1, flourRowFixture)} />);
-    const g = Array.from(unitSelect().options).find((o) => o.value === "g");
-    expect(g?.disabled).toBe(false);
+    const gramsOption = Array.from(unitSelect().options).find((option) => option.value === "g");
+    expect(gramsOption?.disabled).toBe(false);
   });
 
   it("converts a volume to a weight through the density", () => {

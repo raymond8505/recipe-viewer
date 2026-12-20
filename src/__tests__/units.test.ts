@@ -174,25 +174,27 @@ describe("convertParsedAmountWithDensity", () => {
 
 describe("unitOptions", () => {
   const flatten = (unit: string | null, density: number | null) =>
-    unitOptions(unit, density).flatMap((g) => g.units);
+    unitOptions(unit, density).flatMap((optionGroup) => optionGroup.units);
 
   it("offers a volume line its own group first, then the weights", () => {
     const groups = unitOptions("cup", 0.53);
-    expect(groups.map((g) => g.group)).toEqual(["volume", "weight"]);
+    expect(groups.map((optionGroup) => optionGroup.group)).toEqual(["volume", "weight"]);
     expect(groups[0].units).toEqual(["tsp", "tbsp", "cup", "fl oz", "pt", "qt", "gal", "ml", "l"]);
     expect(groups[1].units).toEqual(["oz", "lb", "g", "kg"]);
-    expect(groups.every((g) => g.convertible)).toBe(true);
+    expect(groups.every((optionGroup) => optionGroup.convertible)).toBe(true);
   });
 
   it("offers a weight line its own group first, then the volumes", () => {
     const groups = unitOptions("g", 0.53);
-    expect(groups.map((g) => g.group)).toEqual(["weight", "volume"]);
+    expect(groups.map((optionGroup) => optionGroup.group)).toEqual(["weight", "volume"]);
     expect(flatten("g", 0.53)).toContain("cup");
   });
 
   it("labels both groups when there are two of them", () => {
-    expect(unitOptions("cup", 0.53).map((g) => g.label)).toEqual(["Volume", "Weight"]);
-    expect(unitOptions("g", 0.53).map((g) => g.label)).toEqual(["Weight", "Volume"]);
+    const labelsOf = (unit: string) =>
+      unitOptions(unit, 0.53).map((optionGroup) => optionGroup.label);
+    expect(labelsOf("cup")).toEqual(["Volume", "Weight"]);
+    expect(labelsOf("g")).toEqual(["Weight", "Volume"]);
   });
 
   // The group is still offered, marked unconvertible — the dropdown disables it
@@ -244,8 +246,8 @@ describe("convertAmountForDisplay", () => {
   // The case exists to show the recipe's own figure, so it must not go through
   // a multiply and a divide by the same constant and land back only by luck.
   it("returns the amount untouched in the unit it is already in", () => {
-    const a = single(0.25);
-    expect(convertAmountForDisplay(a, "cup", "cup", null)).toBe(a);
+    const amount = single(0.25);
+    expect(convertAmountForDisplay(amount, "cup", "cup", null)).toBe(amount);
     expect(convertAmountForDisplay(single(2.7), "tbsp", "tbsp", null)).toEqual(single(2.7));
   });
 

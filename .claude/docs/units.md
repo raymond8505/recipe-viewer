@@ -73,7 +73,8 @@ itself stays the number every other reader operates on, which is why the editor 
 
 ## The display ladder
 
-`convertAmountForDisplay(a, from, to, density)` is the whole of what a line shows, in four branches:
+`convertAmountForDisplay(amount, fromUnit, toUnit, densityGPerMl)` is the whole of what a line
+shows, in four branches:
 
 1. **the unit it is already in** → the amount verbatim. This case exists to show the recipe's own
    figure, so it must not multiply and divide by one constant and land back only by luck.
