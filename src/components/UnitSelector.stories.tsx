@@ -27,12 +27,15 @@ function ConversionDemo({
   const parsed = parseAmountToken(amount);
   const converted = parsed ? convertAmountForDisplay(parsed, unit, picked, densityGPerMl) : null;
   return (
-    <div className="flex items-baseline gap-3 text-base text-gray-800">
-      <UnitSelector unit={unit} densityGPerMl={densityGPerMl} value={picked} onChange={setPicked} />
-      <span className="text-sm text-muted-foreground">
-        {amount} {unit && getUnitDisplay(unit)} →{" "}
-        {converted ? `${formatMeasureAmount(converted)} ${getUnitDisplay(picked)}` : "can't convert"}
+    // Amount first and the dropdown after it, in the order a recipe line puts them.
+    <div className="flex items-baseline gap-1 text-base text-gray-800">
+      <span>
+        <span className="text-sm text-muted-foreground">
+          {amount} {unit && getUnitDisplay(unit)} →
+        </span>{" "}
+        {converted ? formatMeasureAmount(converted) : "can't convert"}
       </span>
+      <UnitSelector unit={unit} densityGPerMl={densityGPerMl} value={picked} onChange={setPicked} />
     </div>
   );
 }
