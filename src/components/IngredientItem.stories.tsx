@@ -8,7 +8,8 @@ import { ingredientFixtures, makeScaledIngredient as scaled } from "@/fixtures";
 // one. So every story below that passes no row is an UNMATCHED line: its
 // dropdown carries the other group disabled, under a label saying why. That is
 // the common case on a recipe page, which is why it is also the default here.
-const [, flour, oliveOil, , onion] = ingredientFixtures;
+// What the dropdown offers in each case is documented in UnitSelector's stories.
+const [, flour, oliveOil] = ingredientFixtures;
 
 const meta: Meta<typeof IngredientItem> = {
   component: IngredientItem,
@@ -198,18 +199,6 @@ export const WeightReadAsAMeasure: Story = {
   },
 };
 
-export const NoDensityDisablesTheOtherGroup: Story = {
-  parameters: {
-    docs: {
-      description: {
-        story:
-          "Yellow onion is in the catalog with no density — USDA ships it no volume portions and the estimator declined — so nothing converts this line to a weight. The weights are still offered, disabled, under a label that says why: a cook who came looking for grams learns the catalog cannot answer, where dropping them silently says nothing. It also keeps the control the same size as the line above it. Both effects live inside the closed dropdown, so this story is a record of the markup rather than a picture of it.",
-      },
-    },
-  },
-  args: { ingredient: scaled("1 cup onion, diced", 1, onion) },
-};
-
 export const GlanceRoundedWeight: Story = {
   parameters: {
     docs: {
@@ -223,16 +212,4 @@ export const GlanceRoundedWeight: Story = {
   play: async ({ canvas }) => {
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "unit" }), "g");
   },
-};
-
-export const LengthCrossesNothing: Story = {
-  parameters: {
-    docs: {
-      description: {
-        story:
-          "A length states the size of one object, so it restates only as another length — this line is matched to a food whose density IS known and the weights are still absent, because no density answers what a piece that big weighs. With one group on offer the dropdown carries no headings at all.",
-      },
-    },
-  },
-  args: { ingredient: scaled("2-inch piece ginger", 1, flour) },
 };
