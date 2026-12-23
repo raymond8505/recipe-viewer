@@ -1,10 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { ScalableRecipe, formatScaledIngredient } from "@/lib/ScalableRecipe";
+import {
+  ScalableRecipe,
+  formatScaledIngredient,
+  ingredientReadingText,
+  readScaledIngredient,
+} from "@/lib/ScalableRecipe";
 import {
   flourRowFixture,
   makeIngredientLines,
   makeMatchedIngredient,
   makeScalableRecipe,
+  makeScaledIngredient,
   scalableBaseIngredients,
   weighedYieldColumns,
   yellowOnionRowFixture,
@@ -606,5 +612,68 @@ describe("formatScaledIngredient", () => {
     expect(formatScaledIngredient(doubled.ingredients[4])).toBe(
       "2 cup butter",
     );
+  });
+});
+
+// The figures here are the ones IngredientItem.test.tsx pins on screen: this is
+// the reading that component renders, so the two must agree to the glyph.
+describe("readScaledIngredient", () => {
+  it("is null for a line with no amount", () => {
+    expect(readScaledIngredient(makeScaledIngredient("salt to taste"))).toBeNull();
+  });
+
+  it("reads a volume in the measure it suits, with the stored figure as the hint", () => {
+    expect(readScaledIngredient(makeScaledIngredient("45 ml olive oil"))).toEqual({
+      amount: { kind: "single", value: 3 },
+      unit: "tbsp",
+      amountText: "3",
+      hint: { text: "45 ml", approximate: false },
+    });
+  });
+
+  it("hints the other system, approximately, when the headline is the stored unit", () => {
+    const reading = readScaledIngredient(makeScaledIngredient("2 cups flour"));
+    expect(reading?.unit).toBe("cup");
+    expect(reading?.hint).toEqual({ text: "473 ml", approximate: true });
+  });
+
+  it("scales before it reads", () => {
+    expect(readScaledIngredient(makeScaledIngredient("45 ml olive oil", 2))?.hint?.text).toBe(
+      "90 ml",
+    );
+  });
+
+  it("answers in a picked unit, and falls back to the stored one when the pick cannot convert", () => {
+    const line = makeScaledIngredient("140 ml water");
+    expect(readScaledIngredient(line, "ml")?.unit).toBe("ml");
+    expect(readScaledIngredient(line, "g")?.unit).toBe("ml");
+  });
+
+  it("keeps a range in its source unit", () => {
+    const reading = readScaledIngredient(makeScaledIngredient("1-2 tsp cumin"));
+    expect(reading?.unit).toBe("tsp");
+    expect(reading?.amountText).toBe("1-2");
+  });
+});
+
+describe("ingredientReadingText", () => {
+  it("reads a line as the recipe shows it", () => {
+    expect(ingredientReadingText(makeScaledIngredient("45 ml olive oil"))).toBe(
+      "3 tbsp (45 ml) olive oil",
+    );
+  });
+
+  it("marks a cross-system hint as approximate", () => {
+    expect(ingredientReadingText(makeScaledIngredient("2 cups flour"))).toBe(
+      "2 cup (≈ 473 ml) flour",
+    );
+  });
+
+  it("leaves a unitless line without a unit", () => {
+    expect(ingredientReadingText(makeScaledIngredient("3 large eggs", 2))).toBe("6 large eggs");
+  });
+
+  it("is the line's own text when there is no amount", () => {
+    expect(ingredientReadingText(makeScaledIngredient("salt to taste"))).toBe("salt to taste");
   });
 });

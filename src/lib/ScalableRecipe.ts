@@ -5,8 +5,14 @@ import type {
 } from "@/types/recipe";
 import type { IngredientNutrition } from "@/types/ingredient";
 import {
-  parseIngredient,
+  convertAmountForDisplay,
+  formatMeasureAmount,
   formatParsedAmount,
+  getUnitDisplay,
+  otherSystem,
+  parseIngredient,
+  readAmountInSystem,
+  readAsMeasure,
   type ParsedAmount,
   type ParsedIngredient,
 } from "./units";
@@ -443,8 +449,8 @@ function amountsEqual(a: ParsedAmount, b: ParsedAmount): boolean {
  * compares unequal even when the scale happens to land back on 1.
  *
  * The unit is the recipe's own wording; it deliberately does not reproduce
- * IngredientItem's threshold promotion (8 tsp → "2.67 tbsp") or its per-item
- * unit dropdown, both of which live in that component's local state.
+ * the on-screen reading (`readScaledIngredient`, 8 tsp → "2.67 tbsp") or a
+ * line's dropdown pick, which lives in IngredientItem's local state.
  */
 export function formatScaledIngredient(ing: ScaledIngredient): string {
   const { parsed, scaledAmount, rest, original } = ing;
@@ -453,6 +459,119 @@ export function formatScaledIngredient(ing: ScaledIngredient): string {
   const parts = [formatParsedAmount(scaledAmount)];
   if (parsed.unitText) parts.push(parsed.unitText);
   if (rest) parts.push(rest);
+  return parts.join(" ");
+}
+
+/**
+ * A scaled line as a reader sees it: the headline amount in the unit it reads
+ * best in, and the second figure beside it. One reading feeds the recipe line
+ * on screen (IngredientItem) and the MCP `scale_recipe` answer, so an agent
+ * quotes exactly the figure a cook is looking at.
+ */
+export interface IngredientReading {
+  /** The headline amount, unrounded — `amountText` is its rendering. */
+  amount: ParsedAmount;
+  /** The unit the headline is in; null for a unitless line ("3 eggs"). */
+  unit: string | null;
+  amountText: string;
+  /**
+   * The figure the headline is not: the recipe's own when the headline moved
+   * unit, else the same amount in the other measuring system — `approximate`
+   * marks that second case, which is a conversion rather than a figure.
+   */
+  hint: { text: string; approximate: boolean } | null;
+}
+
+/**
+ * Read a scaled line the way the recipe shows it, or null for a line with no
+ * amount to read ("salt to taste").
+ *
+ * @param selectedUnit A unit picked from the line's dropdown, or null to let
+ *   the amount read in the unit that suits it. A pick that cannot convert
+ *   falls back to the recipe's own unit.
+ */
+export function readScaledIngredient(
+  ing: ScaledIngredient,
+  selectedUnit: string | null = null,
+): IngredientReading | null {
+  const { parsed, scaledAmount, unit, densityGPerMl } = ing;
+  if (!parsed || !scaledAmount) return null;
+
+  // The unit the amount reads best in, which is rarely the unit it is stored in:
+  // readAsMeasure picks it and carries the measuring size the amount reads as.
+  // A range keeps its source unit, because its midpoint can straddle a unit
+  // boundary (1.5 tsp ≈ 7.4 ml) and "0.3-0.7 tbsp" reads worse than the
+  // "1-2 tsp" it came from. A pick from the dropdown overrides the choice and is
+  // sticky, so anyone can ask for a unit the amount reads badly in.
+  const reading =
+    selectedUnit === null && scaledAmount.kind === "single"
+      ? readAsMeasure(scaledAmount.value, unit)
+      : null;
+  const pickedUnit = selectedUnit ?? reading?.unit ?? unit;
+
+  // Converted from the unrounded scaled value: rounding before the conversion
+  // would feed it the ¼ → 0.3 precision loss, and every reading downstream
+  // inherits it. Rounding is the last thing that happens to an amount.
+  //
+  // Null means the pick cannot convert, which a dropdown restricted to
+  // convertible units does not offer — but `selectedUnit` is sticky and
+  // IngredientGroup keys rows by id, so a line switched to grams and then
+  // reworded into "2-inch piece ginger" arrives here holding a pick its new unit
+  // cannot reach. The recipe's own unit always can.
+  const converted: ParsedAmount | null = reading
+    ? { kind: "single", value: reading.value }
+    : convertAmountForDisplay(scaledAmount, unit, pickedUnit, densityGPerMl);
+  const displayUnit = converted ? pickedUnit : unit;
+  const displayAmount: ParsedAmount = converted ?? scaledAmount;
+  // The second figure on the line is whichever one the headline is not:
+  //
+  //   - headline in a unit the recipe does not use — the recipe's own figure,
+  //     exactly as stored. A reading may sit a seventh away, so it is a measure
+  //     of its own rather than what the recipe says, and what it says stays on
+  //     the line.
+  //   - headline in the recipe's own unit — the same amount in the other
+  //     measuring system, because otherwise nothing on the line answers "what do
+  //     I reach for". It is a conversion of the figure beside it rather than the
+  //     figure itself, which is what the approximate sign marks.
+  const storedFigure =
+    unit && displayUnit !== unit
+      ? `${formatMeasureAmount(scaledAmount)} ${getUnitDisplay(unit)}`
+      : null;
+  const crossSystem =
+    unit && displayUnit === unit
+      ? readAmountInSystem(scaledAmount, unit, otherSystem(unit))
+      : null;
+  const hint = storedFigure
+    ? { text: storedFigure, approximate: false }
+    : crossSystem
+      ? {
+          text: `${formatMeasureAmount(crossSystem.amount)} ${getUnitDisplay(crossSystem.unit)}`,
+          approximate: true,
+        }
+      : null;
+
+  return {
+    amount: displayAmount,
+    unit: displayUnit,
+    amountText: formatMeasureAmount(displayAmount),
+    hint,
+  };
+}
+
+/**
+ * A reading as one line of text, the way the recipe line reads aloud:
+ * "⅓ cup sugar (5⅓ tbsp)", "2 cup flour (≈ 480 ml)". An unparseable line is
+ * its own text. The `≈` is the glyph IngredientItem shows a sighted reader.
+ */
+export function ingredientReadingText(ing: ScaledIngredient, selectedUnit: string | null = null): string {
+  const reading = readScaledIngredient(ing, selectedUnit);
+  if (!reading) return ing.original;
+  const parts = [reading.amountText];
+  if (reading.unit) parts.push(getUnitDisplay(reading.unit));
+  if (reading.hint) {
+    parts.push(`(${reading.hint.approximate ? "≈ " : ""}${reading.hint.text})`);
+  }
+  if (ing.rest) parts.push(ing.rest);
   return parts.join(" ");
 }
 

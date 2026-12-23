@@ -73,6 +73,12 @@ itself stays the number every other reader operates on, which is why the editor 
 
 ## The display ladder
 
+**What a line shows is `readScaledIngredient(ing, selectedUnit)`** (`src/lib/ScalableRecipe.ts`):
+the headline amount and unit, and the hint beside them, with `ingredientReadingText` as the same
+reading in one string. `IngredientItem` renders it; the reading lives outside the component so a
+non-UI caller can quote exactly the figure a cook is looking at. Change the reading there, never in
+a caller.
+
 `convertAmountForDisplay(amount, fromUnit, toUnit, densityGPerMl)` is the whole of what a line
 shows, in four branches:
 
