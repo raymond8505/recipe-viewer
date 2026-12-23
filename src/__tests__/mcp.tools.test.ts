@@ -72,6 +72,7 @@ import {
   getRecipe,
   parseRecipeUpdateArgs,
   getToken,
+  scaleRecipe,
   searchIngredients,
   searchRecipes,
   ToolError,
@@ -98,6 +99,7 @@ import {
   NUTRITION_BASIS_REQUIRED,
 } from "@/lib/schemas/ingredient";
 import { recipeCreateSimpleInputSchema } from "@/lib/schemas/recipe";
+import { recipeScaleInputSchema } from "@/lib/schemas/scale";
 
 describe("searchIngredients", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -771,6 +773,158 @@ describe("getRecipe", () => {
 
     const out = await getRecipe({ id: recipe.id });
     expect(out.metadata.schema.nutrition).toEqual({ calories: "123 kcal" });
+  });
+});
+
+describe("scaleRecipe", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // Through the input schema, as the dispatcher calls it, so `actions` gets
+  // its default and the wire shape is what is under test.
+  const scale = (args: unknown) => scaleRecipe(recipeScaleInputSchema.parse(args));
+
+  const stored = () =>
+    makeRecipe("r1", "Garlic bread", {
+      ingredients: makeIngredientLines(["2 cups flour", "3-5 cloves garlic", "salt to taste"]),
+      servings_amount: 4,
+      servings_unit: "servings",
+    });
+
+  it("scales a stored recipe, reading each line as the app does", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValueOnce(stored());
+
+    const out = await scale({
+      recipe: { id: "r1" },
+      actions: [{ type: "scale_to_servings", servings: 8 }],
+    });
+
+    expect(out.recipeId).toBe("r1");
+    expect(out.state).toEqual({ ingredientScale: 2, nutritionPortions: null, rangeAnchors: {} });
+    expect(out.servings).toEqual({ base: 4, baseIsDefault: false, current: 8, unit: "servings" });
+    const [flour, garlic, salt] = out.ingredients[0].items;
+    expect(flour).toMatchObject({
+      id: "ri-2-cups-flour",
+      index: 0,
+      original: "2 cups flour",
+      text: "4 cup (≈ 946 ml) flour",
+      inRecipeUnit: { amount: { kind: "single", value: 4 }, unit: "cup" },
+    });
+    expect(garlic.text).toBe("6-10 cloves garlic");
+    expect(salt).toMatchObject({ text: "salt to taste", reading: null, inRecipeUnit: null });
+  });
+
+  it("continues from a state it returned", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValue(stored());
+
+    const first = await scale({
+      recipe: { id: "r1" },
+      actions: [{ type: "anchor_ingredient", ingredient: { index: 1 }, amount: 8 }],
+    });
+    // JSON is the wire, so the state goes back the way an agent would send it.
+    const second = await scale({
+      recipe: { id: "r1" },
+      state: JSON.parse(JSON.stringify(first.state)),
+      actions: [{ type: "split_portions", portions: 2 }],
+    });
+
+    expect(second.state).toEqual({ ingredientScale: 2, nutritionPortions: 2, rangeAnchors: { 1: 4 } });
+    expect(second.ingredients[0].items[1].text).toBe("8 cloves garlic");
+  });
+
+  it("refuses a state that does not fit the recipe", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValueOnce(stored());
+
+    await expect(
+      scale({
+        recipe: { id: "r1" },
+        state: { ingredientScale: 1, nutritionPortions: null, rangeAnchors: { 0: 2 } },
+      }),
+    ).rejects.toMatchObject({ code: "invalid_state" });
+  });
+
+  it("fails an action that cannot apply, naming it", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValueOnce(stored());
+
+    await expect(
+      scale({
+        recipe: { id: "r1" },
+        actions: [{ type: "anchor_ingredient", ingredient: { index: 2 }, amount: 1 }],
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_action",
+      message: expect.stringMatching(/^actions\[0\] \(anchor_ingredient\): /),
+    });
+  });
+
+  it("answers not_found for a missing recipe", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValueOnce(null);
+    await expect(scale({ recipe: { id: "nope" } })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("reports the same nutrition get_recipe does, per displayed portion", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValueOnce(
+      makeNutritionRecipeRow("r1", "Curry", { calories_kcal: 1400 }),
+    );
+
+    const out = await scale({
+      recipe: { id: "r1" },
+      actions: [{ type: "split_portions", portions: 7 }],
+    });
+    expect(out.nutrition).toEqual({
+      servingSize: "1 portion",
+      label: "per portion",
+      portions: 7,
+      calories: "200 kcal",
+    });
+  });
+
+  it("scales an inline recipe with no database read, naming its lines by position", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+
+    const out = await scale({
+      recipe: {
+        ingredients: [
+          { ingredients: [{ raw_text: "1 cup rice" }, { id: "mine", raw_text: "2 cups water" }] },
+          { name: "Garnish", ingredients: [{ raw_text: "1 tbsp butter" }] },
+        ],
+      },
+      actions: [{ type: "scale_by_factor", factor: 3 }],
+    });
+
+    expect(getRecipeById).not.toHaveBeenCalled();
+    expect(out).not.toHaveProperty("recipeId");
+    expect(out.servings).toEqual({ base: 1, baseIsDefault: true, current: 3, unit: null });
+    expect(out.ingredients.map((g) => g.heading)).toEqual([null, "Garnish"]);
+    expect(out.ingredients.flatMap((g) => g.items.map((l) => l.id))).toEqual([
+      "line-0",
+      "mine",
+      "line-2",
+    ]);
+    expect(out.ingredients[1].items[0].text).toBe("3 tbsp (≈ 44 ml) butter");
+    expect(out.nutrition).toBeNull();
+  });
+
+  it("anchors an inline line by the id its answer gave it", async () => {
+    const recipe = { ingredients: [{ ingredients: [{ raw_text: "2 cups flour" }] }] };
+    const out = await scale({
+      recipe,
+      actions: [{ type: "anchor_ingredient", ingredient: { id: "line-0" }, amount: 1 }],
+    });
+    expect(out.state.ingredientScale).toBe(0.5);
+  });
+
+  it("rejects a recipe given by id and inline at once", () => {
+    expect(
+      recipeScaleInputSchema.safeParse({
+        recipe: { id: "r1", ingredients: [] },
+      }).success,
+    ).toBe(false);
   });
 });
 

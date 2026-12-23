@@ -75,9 +75,14 @@ itself stays the number every other reader operates on, which is why the editor 
 
 **What a line shows is `readScaledIngredient(ing, selectedUnit)`** (`src/lib/ScalableRecipe.ts`):
 the headline amount and unit, and the hint beside them, with `ingredientReadingText` as the same
-reading in one string. `IngredientItem` renders it; the reading lives outside the component so a
-non-UI caller can quote exactly the figure a cook is looking at. Change the reading there, never in
-a caller.
+reading in one string. `IngredientItem` renders it and MCP `scale_recipe` answers with it; the
+reading lives outside the component so an agent quotes exactly the figure a cook is looking at.
+Change the reading there, never in a caller.
+
+`scale_recipe` drives `ScalableRecipe` through the reducer in `src/lib/scaleRecipe.ts`, whose
+`anchor_ingredient` converts a figure in another unit back to the line's own exactly as
+`commitEdit` does (below) — and refuses, rather than anchoring, when `convertWithDensity` has no
+path.
 
 `convertAmountForDisplay(amount, fromUnit, toUnit, densityGPerMl)` is the whole of what a line
 shows, in four branches:

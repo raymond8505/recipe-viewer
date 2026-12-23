@@ -42,6 +42,19 @@ export const SCALE_ACTION_TYPES: readonly ScaleActionType[] = scaleActionSchema.
   (option) => option.shape.type.value,
 );
 
+/** Identity map for naming one action in prose, so a rename fails the build there too. */
+export const SCALE_ACTION = Object.fromEntries(
+  SCALE_ACTION_TYPES.map((type) => [type, type]),
+) as { [K in ScaleActionType]: K };
+
+/**
+ * How a caller continues from a returned state, said once: in the tool
+ * description, on the `state` field, and in the error a mismatched state
+ * raises.
+ */
+export const SCALE_STATE_ROUND_TRIP =
+  "Pass back the `state` a previous call returned for the same recipe to continue from it, or omit `state` to start from the recipe as written.";
+
 /**
  * `ScalableRecipeState` on the wire. JSON object keys are strings, so
  * `rangeAnchors` is keyed by a line index written as digits.

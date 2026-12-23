@@ -16,14 +16,22 @@ import {
   updateIngredientRow,
   type UpdateIngredientPatch,
 } from "@/lib/ingredients";
-import { ScalableRecipe } from "@/lib/ScalableRecipe";
+import {
+  ingredientReadingText,
+  readScaledIngredient,
+  ScalableRecipe,
+  type IngredientReading,
+  type ParsedAmount,
+} from "@/lib/ScalableRecipe";
 import { recipeDocument } from "@/lib/recipeDocument";
+import { applyScaleActions, checkScaleState, ScaleActionError } from "@/lib/scaleRecipe";
+import type { RecipeScaleInput, ScaleState } from "@/lib/schemas/scale";
 import {
   nutrientValuesToSchema,
   recipeNormalizedNutrition,
   scalePortionNutritionToPer100g,
 } from "@/lib/nutritionMath";
-import { fromSchemaOrgIngredients } from "@/lib/recipeIngredients";
+import { draftIngredientGroups, fromSchemaOrgIngredients } from "@/lib/recipeIngredients";
 import { generateEmbedding } from "@/lib/embedding";
 import { exhaustiveKeys } from "@/lib/exhaustive";
 import { ingredientEmbeddingText, ingredientQueryText } from "@/lib/ingredientAliases";
@@ -56,6 +64,7 @@ import {
   uploadRecipeImage as uploadImageToStorage,
 } from "@/lib/storage";
 import type {
+  RecipeDocument,
   RecipeIngredient,
   RecipeIngredientGroup,
   RecipeRow,
@@ -377,6 +386,151 @@ export async function getRecipe(
       },
     },
   });
+}
+
+/** One scaled line, as `scale_recipe` answers with it. */
+export interface ScaledRecipeLine {
+  /** The line's id: its `recipe_ingredients` id, or `line-<index>` for an inline line given none. */
+  id: string;
+  /** Position in reading order, across groups — what `{ index }` names. */
+  index: number;
+  /** The line as the recipe writes it, unscaled. */
+  original: string;
+  /** The scaled line exactly as the app shows it, hint included. */
+  text: string;
+  /** The headline reading — null for a line with no amount ("salt to taste"). */
+  reading: IngredientReading | null;
+  /**
+   * The scaled amount in the unit the recipe states, unrounded — the figure an
+   * anchor is measured against. Null with `reading`.
+   */
+  inRecipeUnit: { amount: ParsedAmount; unit: string | null } | null;
+}
+
+export interface ScaledRecipeResult {
+  /** Present when the recipe was loaded by id. */
+  recipeId?: string;
+  /** What to pass back as `state` to continue from this answer. */
+  state: ScaleState;
+  servings: {
+    base: number;
+    /** True when the recipe states no count and `base` is the default of 1. */
+    baseIsDefault: boolean;
+    current: number;
+    unit: string | null;
+  };
+  ingredients: { heading: string | null; items: ScaledRecipeLine[] }[];
+  /**
+   * Per displayed portion at this scale and split, in Schema.org wire form —
+   * the same resolution `get_recipe` publishes. Null when the ingredient list
+   * is not fully matched to the catalog, which an inline recipe never is.
+   */
+  nutrition: ({ servingSize: string; label: string; portions: number } & SchemaOrgNutrition) | null;
+  warnings?: string[];
+}
+
+/** Run a reducer step, reporting a refused action or state under `code`. */
+function asToolError<T>(run: () => T, code: string): T {
+  try {
+    return run();
+  } catch (err) {
+    if (err instanceof ScaleActionError) throw new ToolError(code, err.message);
+    throw err;
+  }
+}
+
+/**
+ * An inline recipe as a document: its lines drafted from text and its serving
+ * count, nothing else. A line the caller gave no id is named by its position,
+ * so the ids in one answer still name the same lines in the next call — a
+ * minted uuid would not.
+ */
+function inlineRecipeDocument(
+  source: Extract<RecipeScaleInput["recipe"], { ingredients: unknown }>,
+): RecipeDocument {
+  let index = 0;
+  const groups = source.ingredients.map((group) => ({
+    ...group,
+    ingredients: group.ingredients.map((line) => {
+      const position = index++;
+      return { ...line, id: line.id ?? `line-${position}` };
+    }),
+  }));
+  return {
+    schema: {},
+    name: "",
+    image: null,
+    description: null,
+    notes: null,
+    cooking_notes: null,
+    ingredients: draftIngredientGroups(groups),
+    instructions: [],
+    prep_time: null,
+    cook_time: null,
+    total_time: null,
+    servings_amount: source.servings?.amount ?? null,
+    servings_unit: source.servings?.unit ?? null,
+    total_weight_amount: null,
+    total_weight_unit: null,
+  };
+}
+
+export async function scaleRecipe(args: RecipeScaleInput): Promise<ScaledRecipeResult> {
+  let base: ScalableRecipe;
+  let recipeId: string | undefined;
+  if ("id" in args.recipe) {
+    const row = await getRecipeById(args.recipe.id);
+    if (!row) throw new ToolError("not_found", `Recipe ${args.recipe.id} not found`);
+    recipeId = row.id;
+    // The same construction get_recipe makes, so the two report one nutrition.
+    base = new ScalableRecipe(recipeDocument(row), undefined, recipeNormalizedNutrition(row));
+  } else {
+    base = new ScalableRecipe(inlineRecipeDocument(args.recipe));
+  }
+
+  const { state } = args;
+  if (state) {
+    asToolError(() => checkScaleState(base, state), "invalid_state");
+    base = new ScalableRecipe(base.document, state, base.normalized);
+  }
+  const { recipe: scaled, warnings } = asToolError(
+    () => applyScaleActions(base, args.actions),
+    "invalid_action",
+  );
+
+  const nutrition = scaled.nutrition();
+  return {
+    ...(recipeId ? { recipeId } : {}),
+    // A fresh object rather than the instance's frozen one; JSON writes the
+    // numeric anchor keys as the digit strings `scaleStateSchema` reads back.
+    state: { ...scaled.state, rangeAnchors: { ...scaled.state.rangeAnchors } },
+    servings: {
+      base: scaled.baseServings,
+      baseIsDefault: scaled.baseServingsIsDefault,
+      current: scaled.currentServings,
+      unit: scaled.servingsUnit,
+    },
+    ingredients: scaled.groupedIngredients.map((group) => ({
+      heading: group.heading,
+      items: group.items.map((line) => ({
+        id: line.id,
+        index: line.index,
+        original: line.original,
+        text: ingredientReadingText(line),
+        reading: readScaledIngredient(line),
+        inRecipeUnit: line.scaledAmount ? { amount: line.scaledAmount, unit: line.unit } : null,
+      })),
+    })),
+    nutrition: nutrition
+      ? {
+          servingSize: scaled.servingSizeLabel,
+          label: scaled.nutritionUnitLabel,
+          portions: scaled.displayPortions,
+          ...nutrientValuesToSchema(nutrition),
+        }
+      : null,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }
 
 export async function getToken(

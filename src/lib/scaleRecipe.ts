@@ -1,6 +1,6 @@
 import { convertWithDensity, isLengthUnit } from "./units";
 import type { ScalableRecipe, ScaledIngredient } from "./ScalableRecipe";
-import type { ScaleAction, ScaleState } from "./schemas/scale";
+import { SCALE_STATE_ROUND_TRIP, type ScaleAction, type ScaleState } from "./schemas/scale";
 
 // The reducer over ScalableRecipe: (recipe, action) → recipe, for a caller
 // that drives scaling with data rather than clicks. Pure and client-safe.
@@ -141,7 +141,7 @@ export function checkScaleState(recipe: ScalableRecipe, state: ScaleState): void
       line?.parsed?.amount.kind === "range" && Math.abs(midpoint(line) - value) < 1e-9;
     if (!ok) {
       throw new ScaleActionError(
-        `state.rangeAnchors["${key}"] does not match this recipe — pass back the state a previous call returned for the same recipe, or omit state to start from the base`,
+        `state.rangeAnchors["${key}"] does not match this recipe. ${SCALE_STATE_ROUND_TRIP}`,
       );
     }
   }
