@@ -5,6 +5,7 @@ import {
   makeIngredientLines,
   makeKeywordMatch,
   makeMatchedIngredient,
+  makeNutritionRecipeRow,
   makeRecipe,
   makeSteps,
   recipeFixtures,
@@ -736,6 +737,20 @@ describe("getRecipe", () => {
       servingSize: "1 serving",
       calories: "500 kcal",
       proteinContent: "10 g",
+    });
+  });
+
+  it("publishes an uncounted recipe's nutrition per whole recipe", async () => {
+    const { getRecipeById } = await import("@/lib/recipes");
+    vi.mocked(getRecipeById).mockResolvedValueOnce(
+      makeNutritionRecipeRow("r1", "Curry", { calories_kcal: 1400 }, { servings: null }),
+    );
+
+    const out = await getRecipe({ id: "r1" });
+    expect(out.metadata.schema.nutrition).toEqual({
+      "@type": "NutritionInformation",
+      servingSize: "1 serving",
+      calories: "1400 kcal",
     });
   });
 

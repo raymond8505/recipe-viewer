@@ -48,6 +48,19 @@ export const QuantitativeValueYield: Story = {
   },
 };
 
+/**
+ * A recipe that states no serving count still scales: the stepper counts from
+ * one serving, the whole recipe as written.
+ */
+export const ScalableWithoutServingCount: Story = {
+  args: {
+    servingsAmount: null,
+    servingsUnit: null,
+    currentServings: 1,
+    onServingsChange: fn(),
+  },
+};
+
 /** Missing stats are skipped — the grid simply has fewer cells. */
 export const TimesOnly: Story = {
   args: {

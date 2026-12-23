@@ -10,7 +10,7 @@ import {
   type ParsedAmount,
   type ParsedIngredient,
 } from "./units";
-import { singularServingUnit } from "./format";
+import { DEFAULT_BASE_SERVINGS, singularServingUnit } from "./format";
 import {
   NUTRIENT_FIELDS,
   normalizedTotalToPerServing,
@@ -136,7 +136,13 @@ export class ScalableRecipe {
    */
   readonly document: RecipeDocument;
   readonly state: ScalableRecipeState;
-  readonly baseServings: number | null;
+  /**
+   * The serving count the recipe is scaled against: `servings_amount`, or
+   * `DEFAULT_BASE_SERVINGS` when the recipe states none — so every recipe can
+   * scale by servings, and an uncounted recipe's nutrition is per whole recipe.
+   * `baseServingsIsDefault` says which.
+   */
+  readonly baseServings: number;
   /**
    * Normalized ingredient nutrition, or null when the recipe isn't normalized.
    * Internal input to `ingredientsNutrition()`/`nutrition()` — consumers read
@@ -152,7 +158,7 @@ export class ScalableRecipe {
   ) {
     this.document = document;
     const ingredients = document.ingredients;
-    this.baseServings = document.servings_amount;
+    this.baseServings = document.servings_amount ?? DEFAULT_BASE_SERVINGS;
     this.normalized = normalized ?? null;
     this.state = Object.freeze({
       ingredientScale: state?.ingredientScale ?? 1,
@@ -190,12 +196,18 @@ export class ScalableRecipe {
     return this.document.servings_unit;
   }
 
+  /** True when the recipe states no serving count and `baseServings` is the default. */
+  get baseServingsIsDefault(): boolean {
+    return this.document.servings_amount == null;
+  }
+
   private with(state: ScalableRecipeState): ScalableRecipe {
     return new ScalableRecipe(this.document, state, this.normalized);
   }
 
   scalePortionsTo(targetServings: number): ScalableRecipe {
-    if (this.baseServings == null) return this;
+    // The column has no CHECK, so a stored 0 is reachable and would divide by it.
+    if (this.baseServings <= 0) return this;
     if (!Number.isFinite(targetServings)) return this;
     const clamped = Math.max(1, targetServings);
     const newScale = clamped / this.baseServings;
@@ -284,14 +296,13 @@ export class ScalableRecipe {
     });
   }
 
-  get currentServings(): number | null {
-    if (this.baseServings == null) return null;
+  get currentServings(): number {
     return Math.max(1, Math.round(this.baseServings * this.state.ingredientScale));
   }
 
   /** The portion count that the nutrition panel is currently displaying. */
   get displayPortions(): number {
-    return this.state.nutritionPortions ?? this.currentServings ?? 1;
+    return this.state.nutritionPortions ?? this.currentServings;
   }
 
   get nutritionLabel(): "per serving" | "per portion" {
@@ -305,11 +316,9 @@ export class ScalableRecipe {
    * = currentServings / displayPortions (i.e. total food / portion count).
    */
   get nutritionMultiplier(): number {
-    if (this.baseServings == null) return 1;
-    const cur = this.currentServings ?? this.baseServings;
     const dp = this.displayPortions;
     if (dp <= 0) return 1;
-    return cur / dp;
+    return this.currentServings / dp;
   }
 
   /**
@@ -322,7 +331,7 @@ export class ScalableRecipe {
   get servingWeight(): { value: number; unitText: string } | null {
     const amount = this.document.total_weight_amount;
     if (amount == null || amount <= 0) return null;
-    if (this.baseServings == null || this.baseServings <= 0) return null;
+    if (this.baseServings <= 0) return null;
     const dp = this.displayPortions;
     if (dp <= 0) return null;
     return {
@@ -384,12 +393,12 @@ export class ScalableRecipe {
   /**
    * The nutrition computed from the normalized ingredient list (per serving,
    * at the current scale/split), or null when the recipe isn't normalized or
-   * has no parseable serving count. Deliberately NOT gated on `fullyCovered` —
+   * its stored serving count is not positive. Deliberately NOT gated on `fullyCovered` —
    * this is the explicit ingredients view; `nutrition()` applies the trust gate.
    */
   ingredientsNutrition(): ScaledNutrition | null {
     if (!this.normalized) return null;
-    if (this.baseServings == null || this.baseServings <= 0) return null;
+    if (this.baseServings <= 0) return null;
     return this.scaleNutrition(
       normalizedTotalToPerServing(this.normalized.total, this.baseServings),
     );
@@ -398,7 +407,7 @@ export class ScalableRecipe {
   /**
    * The single nutrition view to display/serialize, or null when the recipe
    * has none. The ingredient catalog is the only source: the values are served
-   * when every line is covered and the servings are known, and otherwise
+   * when every line is covered (an uncounted recipe is one serving), and otherwise
    * nothing is — `schema.nutrition` is stored but deliberately never read back
    * as nutrition, so a half-normalized recipe reports no data rather than a
    * number nobody can trace to an ingredient. Nothing rides along from the

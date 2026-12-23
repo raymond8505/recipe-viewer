@@ -31,9 +31,12 @@ describe("ScalableRecipe — construction", () => {
     expect(r.baseServings).toBe(7);
   });
 
-  it("baseServings is null when the recipe has no serving count", () => {
+  it("scales an uncounted recipe as one serving, and says the count is a default", () => {
     const r = makeScalableRecipe({ servings_amount: null });
-    expect(r.baseServings).toBeNull();
+    expect(r.baseServings).toBe(1);
+    expect(r.baseServingsIsDefault).toBe(true);
+    expect(r.currentServings).toBe(1);
+    expect(makeScalableRecipe().baseServingsIsDefault).toBe(false);
   });
 
   it("initializes state to defaults", () => {
@@ -173,8 +176,14 @@ describe("ScalableRecipe — scalePortionsTo", () => {
     expect(makeScalableRecipe().scalePortionsTo(8).currentServings).toBe(8);
   });
 
-  it("noop (returns same instance) when baseServings is null", () => {
-    const a = makeScalableRecipe({ servings_amount: null });
+  it("scales an uncounted recipe from one serving", () => {
+    const r = makeScalableRecipe({ servings_amount: null }).scalePortionsTo(3);
+    expect(r.state.ingredientScale).toBe(3);
+    expect(r.currentServings).toBe(3);
+  });
+
+  it("noop (returns same instance) when the stored count is 0", () => {
+    const a = makeScalableRecipe({ servings_amount: 0 });
     expect(a.scalePortionsTo(8)).toBe(a);
   });
 
@@ -352,9 +361,9 @@ describe("ScalableRecipe — nutrition interaction", () => {
     expect(makeScalableRecipe().nutrition()).toBeNull();
   });
 
-  it("nutritionMultiplier is 1 when baseServings is null", () => {
+  it("splits an uncounted recipe's one serving into portions", () => {
     const r = makeScalableRecipe({ servings_amount: null }).splitPortions(2);
-    expect(r.nutritionMultiplier).toBe(1);
+    expect(r.nutritionMultiplier).toBe(0.5);
   });
 });
 
@@ -444,11 +453,11 @@ describe("ScalableRecipe — nutrition views", () => {
     expect(r.ingredientsNutrition()?.calories).toEqual({ value: 500, unit: "kcal" });
   });
 
-  it("ingredientsNutrition() is null without normalized data or servings", () => {
+  it("ingredientsNutrition() is null without normalized data or with a stored count of 0", () => {
     expect(makeScalableRecipe().ingredientsNutrition()).toBeNull();
     expect(
       makeScalableRecipe({
-        servings_amount: null,
+        servings_amount: 0,
         normalized: covered,
       }).ingredientsNutrition(),
     ).toBeNull();
@@ -471,12 +480,13 @@ describe("ScalableRecipe — nutrition views", () => {
     expect(n).toBeNull();
   });
 
-  it("serves nothing when baseServings is unknown", () => {
-    const n = makeScalableRecipe({
+  it("serves the whole recipe as one serving when the count is unknown", () => {
+    const r = makeScalableRecipe({
       servings_amount: null,
       normalized: covered,
-    }).nutrition();
-    expect(n).toBeNull();
+    });
+    expect(r.nutrition()?.calories).toEqual({ value: 2000, unit: "kcal" });
+    expect(r.servingSizeLabel).toBe("1 serving");
   });
 
   it("serves the catalog values even when the recipe has no stored fields", () => {

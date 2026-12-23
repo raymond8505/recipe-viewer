@@ -103,7 +103,7 @@ describe("recipeNutritionBadges", () => {
     expect(screen.getByText("350kcal")).toBeTruthy();
   });
 
-  // The four ways a recipe reaches "no nutrition". All four render nothing
+  // The three ways a recipe reaches "no nutrition". All three render nothing
   // rather than a total that undercounts what it couldn't price.
   it("shows nothing when a line is unmatched", () => {
     const matched = makeMatchedIngredient(
@@ -118,12 +118,14 @@ describe("recipeNutritionBadges", () => {
     expect(recipeNutritionBadges(recipe)).toEqual([]);
   });
 
-  it("shows nothing when the recipe has no yield to divide by", () => {
-    const recipe = makeNutritionRecipeRow("r-1", "Curry", perServing, {
-      servings: null,
-    });
+  it("badges the whole recipe as one serving when it states no count", () => {
+    const badges = recipeNutritionBadges(
+      makeNutritionRecipeRow("r-1", "Curry", perServing, { servings: null }),
+    );
 
-    expect(recipeNutritionBadges(recipe)).toEqual([]);
+    renderBadges(badges);
+    expect(screen.getByText("1400kcal")).toBeTruthy();
+    expect(screen.getByText("96g protein")).toBeTruthy();
   });
 
   it("shows nothing when the recipe has no ingredients at all", () => {
