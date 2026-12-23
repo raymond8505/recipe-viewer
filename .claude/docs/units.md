@@ -75,9 +75,22 @@ itself stays the number every other reader operates on, which is why the editor 
 
 **What a line shows is `readScaledIngredient(ing, selectedUnit)`** (`src/lib/ScalableRecipe.ts`):
 the headline amount and unit, and the hint beside them, with `ingredientReadingText` as the same
-reading in one string. `IngredientItem` renders it and MCP `scale_recipe` answers with it; the
-reading lives outside the component so an agent quotes exactly the figure a cook is looking at.
-Change the reading there, never in a caller.
+reading in one string. `IngredientItem` renders it. Change the reading there, never in a caller.
+
+**MCP `scale_recipe` states lines its own way** (`readScaledLine`, `src/lib/scaleReading.ts`), and
+on two points deliberately differs from the page — kept to the tool until the page is decided:
+
+- **A line's own equivalent is scaled, not repeated.** 372 stored lines state one in parentheses
+  ("6 pounds (2.75kg) brisket"). The page leaves it in the line's text, so a scaled line reads
+  "4 lb (≈ 1.8 kg) (2.75kg)" — the second figure still the one for 6 lb. The tool lifts it out
+  (`splitStatedEquivalent`: a parenthetical whose whole content parses as amount + unit), scales
+  it, and shows it as the hint in place of its own conversion. One right after a bare count is a
+  single item's size ("1 (113g) log", "2 (15 oz) cans") and stays put.
+- **A scaled figure is not the recipe's figure.** `readAsMeasure` gives the stored unit drift 0,
+  which is right at 1× and why the page shows ⅔ cup × ⅔ as "0.44 cup". The tool's default
+  `rounded` mode reads a scaled volume with `readComputedAsMeasure` instead, where the stored unit
+  competes on its lattice like any other (→ 7 tbsp), and notes the exact figure; `exact` mode states
+  the line's own unit unrounded. Counts round to the nearest half, whole from 10.
 
 `scale_recipe` drives `ScalableRecipe` through the reducer in `src/lib/scaleRecipe.ts`, whose
 `anchor_ingredient` converts a figure in another unit back to the line's own exactly as

@@ -17,15 +17,14 @@ import {
   type UpdateIngredientPatch,
 } from "@/lib/ingredients";
 import {
-  ingredientReadingText,
-  readScaledIngredient,
   ScalableRecipe,
   type IngredientReading,
   type ParsedAmount,
 } from "@/lib/ScalableRecipe";
+import { readScaledLine } from "@/lib/scaleReading";
 import { recipeDocument } from "@/lib/recipeDocument";
 import { applyScaleActions, checkScaleState, ScaleActionError } from "@/lib/scaleRecipe";
-import type { RecipeScaleInput, ScaleState } from "@/lib/schemas/scale";
+import type { RecipeScaleInput, ScaleAmountMode, ScaleState } from "@/lib/schemas/scale";
 import {
   nutrientValuesToSchema,
   recipeNormalizedNutrition,
@@ -396,10 +395,12 @@ export interface ScaledRecipeLine {
   index: number;
   /** The line as the recipe writes it, unscaled. */
   original: string;
-  /** The scaled line exactly as the app shows it, hint included. */
+  /** The scaled line as one string, in the `amounts` mode asked for, second figure included. */
   text: string;
   /** The headline reading — null for a line with no amount ("salt to taste"). */
   reading: IngredientReading | null;
+  /** Present when a rounded headline is not the exact figure, which it names. */
+  note?: string;
   /**
    * The scaled amount in the unit the recipe states, unrounded — the figure an
    * anchor is measured against. Null with `reading`.
@@ -412,6 +413,8 @@ export interface ScaledRecipeResult {
   recipeId?: string;
   /** What to pass back as `state` to continue from this answer. */
   state: ScaleState;
+  /** The mode each line's `text` and `reading` are stated in. */
+  amounts: ScaleAmountMode;
   servings: {
     base: number;
     /** True when the recipe states no count and `base` is the default of 1. */
@@ -504,6 +507,7 @@ export async function scaleRecipe(args: RecipeScaleInput): Promise<ScaledRecipeR
     // A fresh object rather than the instance's frozen one; JSON writes the
     // numeric anchor keys as the digit strings `scaleStateSchema` reads back.
     state: { ...scaled.state, rangeAnchors: { ...scaled.state.rangeAnchors } },
+    amounts: args.amounts,
     servings: {
       base: scaled.baseServings,
       baseIsDefault: scaled.baseServingsIsDefault,
@@ -516,8 +520,7 @@ export async function scaleRecipe(args: RecipeScaleInput): Promise<ScaledRecipeR
         id: line.id,
         index: line.index,
         original: line.original,
-        text: ingredientReadingText(line),
-        reading: readScaledIngredient(line),
+        ...readScaledLine(line, args.amounts),
         inRecipeUnit: line.scaledAmount ? { amount: line.scaledAmount, unit: line.unit } : null,
       })),
     })),

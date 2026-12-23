@@ -644,6 +644,36 @@ export function readAsMeasure(
   return best && { unit: best.unit, value: best.value };
 }
 
+/**
+ * Read a COMPUTED volume — a scaled amount, say — as the measure it suits.
+ *
+ * readAsMeasure trusts the stored unit's figure as the recipe's own, which is
+ * right for a figure the recipe states and wrong for one arithmetic produced:
+ * ⅔ cup scaled by ⅔ is 0.444 cup, which no cup measure holds, while 7 tbsp sits
+ * within 2% of it. Here the stored unit is one more candidate read onto its
+ * lattice, exempt from MAX_SCOOPS as the recipe's own unit always is.
+ *
+ * @returns null when no unit has a size within the tolerance.
+ */
+export function readComputedAsMeasure(
+  value: number,
+  storedUnit: string | null,
+  tolerance = READING_TOLERANCE,
+): { unit: string; value: number } | null {
+  if (!isVolumeUnit(storedUnit) || !Number.isFinite(value) || value <= 0) return null;
+
+  let best: { unit: string; value: number; drift: number } | null = null;
+  for (const unit of MEASURE_UNITS) {
+    const snapped = unit === storedUnit ? snapToMeasuringSize(value, unit, tolerance) : null;
+    const candidate =
+      unit === storedUnit
+        ? snapped && { unit, value: snapped.value, drift: snapped.drift }
+        : readConverted(value, storedUnit, unit, tolerance);
+    if (candidate && (!best || candidate.drift < best.drift - TIE_EPSILON)) best = candidate;
+  }
+  return best && { unit: best.unit, value: best.value };
+}
+
 /** One candidate for readAsMeasure: `value` converted into `to`, read there. */
 function readConverted(
   value: number,

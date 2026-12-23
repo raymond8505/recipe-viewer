@@ -23,7 +23,9 @@ import {
 import { NUTRITION_FIELDS, type NutritionField } from "@/lib/nutritionFields";
 import { METRIC_YIELD_UNITS, UNIT_NAMES } from "@/lib/units";
 import {
+  DEFAULT_SCALE_AMOUNT_MODE,
   SCALE_ACTIONS_MAX,
+  SCALE_AMOUNT_MODES,
   SCALE_STATE_ROUND_TRIP,
   type ScaleActionType,
 } from "@/lib/schemas/scale";
@@ -407,6 +409,13 @@ const scaleRecipeJsonSchema = {
           additionalProperties: { type: "number", exclusiveMinimum: 0 },
         },
       },
+    },
+    amounts: {
+      type: "string",
+      enum: [...SCALE_AMOUNT_MODES],
+      default: DEFAULT_SCALE_AMOUNT_MODE,
+      description:
+        'How each line states its amounts. "rounded": onto a size a kitchen measures (7 tbsp, not 0.44 cup; counts to the nearest half, whole from 10), with a `note` naming the exact figure whenever the headline is not it. "exact": the scaled amount in the unit the line states, unrounded (0.444 cup), with no conversions.',
     },
     actions: {
       type: "array",

@@ -85,6 +85,15 @@ export const scaleRecipeSourceSchema = z.union([
   }),
 ]);
 
+/**
+ * How a scaled line's amounts are stated: `rounded` onto the sizes a kitchen
+ * measures in, each rounding noted with the exact figure; or `exact`, in the
+ * unit the recipe states at full precision. The first is the default.
+ */
+export const SCALE_AMOUNT_MODES = ["rounded", "exact"] as const;
+export type ScaleAmountMode = (typeof SCALE_AMOUNT_MODES)[number];
+export const DEFAULT_SCALE_AMOUNT_MODE: ScaleAmountMode = "rounded";
+
 /** The cap on one call's action list — a sanity bound, not a cost limit. */
 export const SCALE_ACTIONS_MAX = 50;
 
@@ -92,6 +101,7 @@ export const recipeScaleInputSchema = z.strictObject({
   recipe: scaleRecipeSourceSchema,
   state: scaleStateSchema.optional(),
   actions: z.array(scaleActionSchema).max(SCALE_ACTIONS_MAX).default([]),
+  amounts: z.enum(SCALE_AMOUNT_MODES).default(DEFAULT_SCALE_AMOUNT_MODE),
 });
 
 export type RecipeScaleInput = z.infer<typeof recipeScaleInputSchema>;

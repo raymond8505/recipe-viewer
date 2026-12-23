@@ -65,7 +65,13 @@ import {
   INGREDIENT_LINE_MAX_LENGTH,
 } from "@/lib/schemas/recipe";
 import { IMAGE_CONTENT_TYPES } from "@/lib/imageTypes";
-import { SCALE_ACTION_TYPES, SCALE_STATE_ROUND_TRIP } from "@/lib/schemas/scale";
+import {
+  DEFAULT_SCALE_AMOUNT_MODE,
+  recipeScaleInputSchema,
+  SCALE_ACTION_TYPES,
+  SCALE_AMOUNT_MODES,
+  SCALE_STATE_ROUND_TRIP,
+} from "@/lib/schemas/scale";
 import { UNIT_NAMES } from "@/lib/units";
 
 const descriptionOf = (name: string) => {
@@ -130,6 +136,17 @@ describe("scale_recipe's action contract", () => {
   it("offers an anchor in the units a parsed line carries", () => {
     const anchor = actions.find((a) => a.properties.type.const === "anchor_ingredient");
     expect(anchor?.properties).toMatchObject({ unit: { enum: [...UNIT_NAMES] } });
+  });
+
+  it("offers the amounts modes the validator takes, with the default it applies", () => {
+    expect(TOOL_SCHEMAS.scale_recipe.properties.amounts).toMatchObject({
+      enum: [...SCALE_AMOUNT_MODES],
+      default: DEFAULT_SCALE_AMOUNT_MODE,
+    });
+    expect(recipeScaleInputSchema.parse({ recipe: { id: "r1" } }).amounts).toBe(
+      DEFAULT_SCALE_AMOUNT_MODE,
+    );
+    expect(descriptionOf(TOOL.scale_recipe)).toContain(SCALE_AMOUNT_MODES.join(" or "));
   });
 
   it("states the state round trip on the field and in the description", () => {

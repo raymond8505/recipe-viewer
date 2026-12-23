@@ -919,6 +919,26 @@ describe("scaleRecipe", () => {
     expect(out.state.ingredientScale).toBe(0.5);
   });
 
+  it("rounds by default and states exact amounts when asked", async () => {
+    const recipe = {
+      ingredients: [{ ingredients: [{ raw_text: "2/3 cup sugar" }, { raw_text: "6 pounds (2.75kg) brisket" }] }],
+    };
+    const actions = [{ type: "scale_by_factor", factor: 2 / 3 }];
+
+    const rounded = await scale({ recipe, actions });
+    expect(rounded.amounts).toBe("rounded");
+    expect(rounded.ingredients[0].items.map((l) => [l.text, l.note])).toEqual([
+      ["7 tbsp (≈ 105 ml) sugar", "rounded from 0.444 cup"],
+      ["4 lb (1.8 kg) brisket", undefined],
+    ]);
+
+    const exact = await scale({ recipe, actions, amounts: "exact" });
+    expect(exact.ingredients[0].items.map((l) => l.text)).toEqual([
+      "0.444 cup sugar",
+      "4 lb (1.833 kg) brisket",
+    ]);
+  });
+
   it("rejects a recipe given by id and inline at once", () => {
     expect(
       recipeScaleInputSchema.safeParse({
