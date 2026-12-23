@@ -60,6 +60,8 @@ viteFinal(config, { configType }) {
 }
 ```
 
+**Stories are excluded from `tsconfig.json`, so `@/` in story files resolves only via the explicit `resolve.alias` in `viteFinal`.** On Vite 7 the Next plugin maps `@/*` through `vite-tsconfig-paths`, which skips files the tsconfig excludes. Removing that alias breaks `storybook build` with `failed to resolve import "@/fixtures"`.
+
 **`config.server.https` set via `viteFinal` is silently ignored.** Storybook runs Express with Vite in middleware mode — `server.*` options have no effect. To enable HTTPS in dev, use CLI flags on the `storybook` script: `--https --ssl-key .storybook/certs/localhost-key.pem --ssl-cert .storybook/certs/localhost.pem`. Cert files live in `.storybook/certs/` (gitignored via `*.pem`); generate with `mkcert localhost 127.0.0.1 ::1` and run `mkcert -install` as Administrator once to trust the local CA.
 
 **Storybook static build is served at `/storybook/` in production.** The Dockerfile runs `yarn build:prod` (= `yarn build-storybook && yarn build`) and copies `public/` into the runner stage. Next.js standalone serves `public/` at matching URL paths. If the runner-stage `COPY --from=builder /app/public ./public` is ever removed, `/storybook/` will silently 404.
