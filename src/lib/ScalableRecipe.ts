@@ -221,6 +221,17 @@ export class ScalableRecipe {
     return this.with({ ...this.state, ingredientScale: newScale });
   }
 
+  /**
+   * Scale every amount to `factor` times the recipe as written — relative to
+   * the base, not to the current scale, so applying it twice is applying it
+   * once. Portions and range anchors are kept.
+   */
+  scaleBy(factor: number): ScalableRecipe {
+    if (!Number.isFinite(factor) || factor <= 0) return this;
+    if (factor === this.state.ingredientScale) return this;
+    return this.with({ ...this.state, ingredientScale: factor });
+  }
+
   splitPortions(portions: number): ScalableRecipe {
     if (!Number.isFinite(portions)) return this;
     const clamped = Math.max(1, Math.round(portions));

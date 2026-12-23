@@ -373,6 +373,23 @@ describe("ScalableRecipe — nutrition interaction", () => {
   });
 });
 
+describe("ScalableRecipe — scaleBy", () => {
+  it("sets the scale relative to the base and keeps the split", () => {
+    const r = makeScalableRecipe({}, { ingredientScale: 3, nutritionPortions: 2 }).scaleBy(0.5);
+    expect(r.state.ingredientScale).toBe(0.5);
+    expect(r.state.nutritionPortions).toBe(2);
+    expect(r.ingredients[0].scaledAmount).toEqual({ kind: "single", value: 1 });
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "returns the same instance for a factor of %s",
+    (factor) => {
+      const r = makeScalableRecipe();
+      expect(r.scaleBy(factor)).toBe(r);
+    },
+  );
+});
+
 describe("ScalableRecipe — reset", () => {
   it("clears both scale and split state", () => {
     const r = makeScalableRecipe()

@@ -38,6 +38,12 @@ const UNIT_DEFS: Record<string, UnitDef> = {
 };
 
 /**
+ * Every unit key, in the canonical spelling a parsed line carries as its
+ * `unit` — what a caller outside the parser (an MCP argument) names a unit by.
+ */
+export const UNIT_NAMES: readonly string[] = Object.freeze(Object.keys(UNIT_DEFS));
+
+/**
  * Metric weight/volume units accepted for a recipeYield `valueReference` — the
  * metric subset of UNIT_DEFS keys (weight: g/kg, volume: ml/l). Canonical
  * symbols, rendered verbatim in the nutrition per-serving label. Consumed by the
