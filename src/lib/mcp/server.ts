@@ -34,6 +34,14 @@ import {
   recipeSearchInputSchema,
 } from "@/lib/schemas/recipe";
 import {
+  DEFAULT_SCALE_AMOUNT_MODE,
+  recipeScaleInputSchema,
+  SCALE_ACTION,
+  SCALE_ACTION_TYPES,
+  SCALE_AMOUNT_MODES,
+  SCALE_STATE_ROUND_TRIP,
+} from "@/lib/schemas/scale";
+import {
   ingredientCreateToolInputSchema,
   ingredientIdInputSchema,
   ingredientSearchInputSchema,
@@ -51,6 +59,7 @@ import {
   getToken,
   parseRecipeUpdateArgs,
   RECIPE_SEARCH_RESULT_FIELDS,
+  scaleRecipe,
   searchIngredients,
   searchRecipes,
   ToolError,
@@ -127,6 +136,18 @@ Arm 3 is why an unmatched line is no longer invisible: a food the catalog does n
   get_recipe: {
     description: `Fetch the full recipe row for a given recipe UUID. \`ingredients\` is the ingredient list: ordered groups ({ name?, ingredients }) of lines, each line being the recipe_ingredients row — id, raw_text, the parsed quantity/unit/name_text, match_status — plus \`ingredient\`, the catalog row it is matched to (per-100g nutrition, density) or null. \`instructions\` is the step list: ordered groups ({ name?, steps }) of { text, name?, seconds? }, where a step's name is its cook-mode timer label and seconds its duration. The base servings are \`servings_amount\` / \`servings_unit\` and the whole recipe's raw weight \`total_weight_amount\` / \`total_weight_unit\` — set them through ${TOOL.update_recipe}'s \`servings\` / \`total_weight\`. The three times are \`prep_time\` / \`cook_time\` / \`total_time\`, in SECONDS, set through that tool's \`times\` (which speaks ISO 8601). Every other field the recipe has is top level too — \`name\`, \`image\`, \`description\`, \`notes\`, \`cooking_notes\`. \`metadata.schema\` is NOT where any of them lives: it holds only recipeCuisine and recipeCategory, plus a \`nutrition\` block derived from the ingredient catalog on this read and never stored — its \`servingSize\` comes from the servings columns. Keep each line's id when you send the list back through ${TOOL.update_recipe}. ${RECIPE_TWO_URLS}`,
     call: (args) => getRecipe(recipeIdInputSchema.parse(args)),
+  },
+  scale_recipe: {
+    description: `Scale a recipe deterministically, with the same arithmetic the app uses. Quote each line's \`text\` rather than doing the math yourself. READ-ONLY: nothing is saved. To change what a recipe makes as written, set ${TOOL.update_recipe}'s \`servings\`.
+
+The arguments are a reducer: \`recipe\` is the base (a stored recipe by id, or an unsaved one inline), \`state\` is where to start, and \`actions\` are applied to it in order — each one of ${SCALE_ACTION_TYPES.join(", ")}. The answer carries the resulting \`state\`. ${SCALE_STATE_ROUND_TRIP}
+
+${SCALE_ACTION.scale_by_factor} is relative to the recipe AS WRITTEN, so replaying the same actions always gives the same answer. ${SCALE_ACTION.anchor_ingredient} names a line by the \`id\` or \`index\` each answer reports (a stored recipe's ids are the ones ${TOOL.get_recipe} returns). A recipe that states no serving count scales from 1 serving, its whole self — \`servings.baseIsDefault\` says when that is so — and its nutrition is the whole recipe's.
+
+Each line answers with \`text\`, the scaled line as one string, stated in the \`amounts\` mode asked for (${SCALE_AMOUNT_MODES.join(" or ")}, default ${DEFAULT_SCALE_AMOUNT_MODE}). Rounded reads an amount onto a size a kitchen measures ("7 tbsp sugar", where the arithmetic says 0.444 cup) and gives the exact figure in the line's \`note\`; exact states the scaled amount in the line's own unit, unrounded. A parenthesised figure is the recipe's own equivalent where it states one ("4 lb (1.8 kg) brisket"), scaled with the line; otherwise, after ≈, the same amount in the other measuring system. \`reading\` is the headline as numbers, and \`inRecipeUnit\` always the unrounded amount in the unit the line states. \`nutrition\` is per displayed portion at this scale and split, null unless every line is matched to the ingredient catalog (an inline recipe never is).
+
+An action that cannot apply — a line with no amount, a unit with no conversion path to the line's — FAILS the call, naming actions[i]; nothing after it runs. One applied inexactly (a clamp, a rounding) succeeds with a \`warnings\` entry.`,
+    call: (args) => scaleRecipe(recipeScaleInputSchema.parse(args)),
   },
   get_token: {
     description: `Mint a short-lived (${RECIPE_TOKEN_TTL_LABEL}) bearer token scoped to a single recipe UUID. Required to authenticate agent-facing HTTP endpoints such as the multipart image upload (POST /api/recipes/<id>/upload-image) — call this first, then pass the returned token as \`Authorization: Bearer <token>\`. The token only works for the recipe id you pass here. Returns { token, recipeId, expiresInSeconds }.`,

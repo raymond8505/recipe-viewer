@@ -149,9 +149,11 @@ export interface RecipeRowColumns {
    * pre-0022 copy on older rows that nothing may read, and unlike the times
    * there is no hydrate-back: readers take the columns.
    *
-   * `servings_amount` null means no serving count is known, which disables
-   * scaling and reports no per-serving nutrition; 1 would instead assert a
-   * one-serving recipe. `servings_unit` is PLURAL as the source wrote it
+   * `servings_amount` null means no serving count is known. Scaling and
+   * nutrition then treat the whole recipe as one serving
+   * (`DEFAULT_BASE_SERVINGS`), but the column keeps the null rather than
+   * storing that 1, so the editor and the published yield can still tell a
+   * stated one-serving recipe from an uncounted one. `servings_unit` is PLURAL as the source wrote it
    * ("servings", "kebabs"), and null means the source named none — callers fall
    * back to `SERVINGS_UNIT_FALLBACK` (src/lib/format.ts) rather than a column
    * default, so the fallback has one home.

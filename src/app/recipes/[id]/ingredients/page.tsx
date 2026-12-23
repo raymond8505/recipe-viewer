@@ -5,6 +5,7 @@ import { getRecipeById } from "@/lib/recipes";
 import { getIsLoggedIn } from "@/lib/auth";
 import { canCurateNutrition } from "@/lib/devAccess";
 import NutritionDetail from "@/components/ingredients/NutritionDetail";
+import { DEFAULT_BASE_SERVINGS } from "@/lib/format";
 
 interface RecipeIngredientsPageProps {
   params: Promise<{ id: string }>;
@@ -63,7 +64,7 @@ export default async function RecipeIngredientsPage({
         className="flex min-h-0 flex-1 flex-col"
         recipeId={id}
         ingredients={recipe.ingredients}
-        servings={recipe.servings_amount}
+        servings={recipe.servings_amount ?? DEFAULT_BASE_SERVINGS}
       />
     </section>
   );

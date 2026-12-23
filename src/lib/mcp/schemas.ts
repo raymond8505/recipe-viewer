@@ -21,7 +21,14 @@ import {
   RECIPE_STATUSES,
 } from "@/lib/schemas/recipe";
 import { NUTRITION_FIELDS, type NutritionField } from "@/lib/nutritionFields";
-import { METRIC_YIELD_UNITS } from "@/lib/units";
+import { METRIC_YIELD_UNITS, UNIT_NAMES } from "@/lib/units";
+import {
+  DEFAULT_SCALE_AMOUNT_MODE,
+  SCALE_ACTIONS_MAX,
+  SCALE_AMOUNT_MODES,
+  SCALE_STATE_ROUND_TRIP,
+  type ScaleActionType,
+} from "@/lib/schemas/scale";
 import {
   METRIC_UNIT_OR_LIST,
   METRIC_UNIT_SLASHES,
@@ -301,6 +308,133 @@ const recipeInstructionsJsonSchema = {
 
 const statusEnum = { type: "string", enum: RECIPE_STATUSES } as const;
 
+// Mirror of `scaleActionSchema` (`@/lib/schemas/scale`), one entry per action
+// type. Keyed by the type so an action added to the zod union without a wire
+// schema here — or the reverse — is a compile error.
+const scaleActionJsonSchemas = {
+  scale_to_servings: {
+    description:
+      "Scale every amount so the recipe makes this many servings. A count under 1 is raised to 1, with a warning.",
+    required: ["servings"],
+    properties: { servings: { type: "number", exclusiveMinimum: 0 } },
+  },
+  scale_by_factor: {
+    description:
+      "Scale every amount to factor × the recipe AS WRITTEN — not × the current scale, so 2 then 2 is still double. Keeps any portion split.",
+    required: ["factor"],
+    properties: { factor: { type: "number", exclusiveMinimum: 0 } },
+  },
+  anchor_ingredient: {
+    description:
+      "Scale the whole recipe so ONE line comes to `amount`, e.g. \"I have 500 g of flour\". `unit` defaults to the unit the line states; another unit is converted, across volume and weight only through the line's catalog density, and a conversion that has no path fails the call. Anchoring a range line (\"3-5 cloves\") fixes it at a single amount.",
+    required: ["ingredient", "amount"],
+    properties: {
+      ingredient: {
+        description: "The line: { id } from a previous answer's items, or { index } in reading order across groups.",
+        oneOf: [
+          { type: "object", required: ["id"], additionalProperties: false, properties: { id: { type: "string" } } },
+          {
+            type: "object",
+            required: ["index"],
+            additionalProperties: false,
+            properties: { index: { type: "integer", minimum: 0 } },
+          },
+        ],
+      },
+      amount: { type: "number", exclusiveMinimum: 0 },
+      unit: { type: "string", enum: [...UNIT_NAMES] },
+    },
+  },
+  split_portions: {
+    description:
+      "Divide the nutrition into this many portions without changing any amount — \"what is one of 6 slices\". A fraction is rounded to a whole count, with a warning.",
+    required: ["portions"],
+    properties: { portions: { type: "number", exclusiveMinimum: 0 } },
+  },
+  reset: {
+    description: "Back to the recipe as written: scale 1, no split, no anchored ranges.",
+    required: [],
+    properties: {},
+  },
+} satisfies Record<ScaleActionType, { description: string; required: string[]; properties: object }>;
+
+const scaleRecipeJsonSchema = {
+  type: "object",
+  required: ["recipe"],
+  additionalProperties: false,
+  properties: {
+    recipe: {
+      description:
+        "The recipe to scale: { id } for a stored recipe, or { ingredients, servings? } for one that is not saved. An inline recipe has no catalog matches, so it reports no nutrition and cannot convert a line across volume and weight.",
+      oneOf: [
+        {
+          type: "object",
+          required: ["id"],
+          additionalProperties: false,
+          properties: { id: { type: "string", description: "Recipe UUID" } },
+        },
+        {
+          type: "object",
+          required: ["ingredients"],
+          additionalProperties: false,
+          properties: {
+            ingredients: {
+              ...recipeIngredientsJsonSchema,
+              description: `The ingredient lines as ordered groups of { id?, raw_text }, the shape ${TOOL.update_recipe} takes. A line given no id is answered as line-<index>.`,
+            },
+            servings: {
+              type: "object",
+              required: ["amount"],
+              additionalProperties: false,
+              description: "The base serving count. Omit it and the whole recipe is one serving.",
+              properties: {
+                amount: { type: "number", exclusiveMinimum: 0 },
+                unit: { type: "string", description: 'PLURAL, e.g. "servings", "kebabs".' },
+              },
+            },
+          },
+        },
+      ],
+    },
+    state: {
+      type: "object",
+      required: ["ingredientScale", "nutritionPortions", "rangeAnchors"],
+      additionalProperties: false,
+      description: `Where to start from. ${SCALE_STATE_ROUND_TRIP} Treat it as opaque.`,
+      properties: {
+        ingredientScale: { type: "number", exclusiveMinimum: 0 },
+        nutritionPortions: { type: ["integer", "null"], minimum: 1 },
+        rangeAnchors: {
+          type: "object",
+          additionalProperties: { type: "number", exclusiveMinimum: 0 },
+        },
+      },
+    },
+    amounts: {
+      type: "string",
+      enum: [...SCALE_AMOUNT_MODES],
+      default: DEFAULT_SCALE_AMOUNT_MODE,
+      description:
+        'How each line states its amounts. "rounded": onto a size a kitchen measures (7 tbsp, not 0.44 cup; counts to the nearest half, whole from 10), with a `note` naming the exact figure whenever the headline is not it. "exact": the scaled amount in the unit the line states, unrounded (0.444 cup), with no conversions.',
+    },
+    actions: {
+      type: "array",
+      maxItems: SCALE_ACTIONS_MAX,
+      description:
+        "Applied in order, each to the result of the one before. Omit or send [] to read the recipe at `state` as it stands.",
+      items: {
+        oneOf: Object.entries(scaleActionJsonSchemas).map(([type, action]) => ({
+          type: "object",
+          description: action.description,
+          required: ["type", ...action.required],
+          additionalProperties: false,
+          properties: { type: { const: type }, ...action.properties },
+        })),
+      },
+    },
+  },
+};
+
 // Mirror of the ingredient zod validators (`@/lib/schemas/ingredient`).
 // `embedding` is deliberately absent: it is server-derived from name + aliases
 // and never client-settable (NOT NULL column, db/migrations/0006).
@@ -448,6 +582,7 @@ export const TOOL_SCHEMAS = {
       id: { type: "string", description: "Recipe UUID" },
     },
   },
+  scale_recipe: scaleRecipeJsonSchema,
   get_token: {
     type: "object",
     required: ["id"],
