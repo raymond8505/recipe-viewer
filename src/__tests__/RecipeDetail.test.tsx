@@ -948,6 +948,62 @@ describe("RecipeDetail — controls section", () => {
     expect(screen.getByRole("img")).toBeTruthy();
   });
 
+  it("restores the original image when a regen review is cancelled", async () => {
+    const original = "https://example.com/original.png";
+    const mockFetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ image: "https://example.com/regenerated.png" }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <RecipeDetail recipe={makeRecipe({}, { image: original })} isLoggedIn={true} />,
+    );
+    const imageSrc = () => screen.getByRole("img").getAttribute("src") ?? "";
+    const originalSrc = imageSrc();
+    await clickAndConfirm(/regen image/i);
+    await waitFor(() => expect(imageSrc()).not.toBe(originalSrc));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    });
+
+    expect(imageSrc()).toBe(originalSrc);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the stored image alone on a save that didn't replace it", async () => {
+    const mockFetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ...rescrapeSavedFixture,
+          image: "https://example.com/original.png",
+          status: "draft",
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <RecipeDetail
+        recipe={makeRecipe({}, { image: "https://example.com/original.png" })}
+        isLoggedIn={true}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^edit$/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    });
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).not.toHaveProperty("image");
+  });
+
   it("shows error message when re-scrape fails", async () => {
     vi.stubGlobal(
       "fetch",
