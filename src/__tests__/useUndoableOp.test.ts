@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useUndoableOp } from "@/hooks/useUndoableOp";
+import { makeScalableDocument } from "@/fixtures";
 import type { RecipeDocument } from "@/types/recipe";
 
 // The value is a whole document, not just a schema: a re-scrape replaces the
 // ingredients and instructions too, and undo has to bring every part back together.
-const rest = { ingredients: [], instructions: [], prep_time: null, cook_time: null, total_time: null };
-const current: RecipeDocument = { schema: { name: "Before" }, ...rest };
-const produced: RecipeDocument = { schema: { name: "After" }, ...rest };
+const current = makeScalableDocument({ name: "Before" });
+const produced = makeScalableDocument({ name: "After" });
 
 describe("useUndoableOp", () => {
   it("starts idle with no review buffer", () => {
@@ -59,6 +59,31 @@ describe("useUndoableOp", () => {
     expect(onRevert).toHaveBeenCalledWith(current);
     expect(result.current.isReview).toBe(false);
     expect(result.current.state).toBe("idle");
+  });
+
+  // RecipeDetail's save reads `isReview` to decide whether the document's image
+  // is a regenerated one to persist, so the buffer must hold from the run until
+  // the review is settled.
+  it("holds a regenerated image under review until undo hands back the original", async () => {
+    const original = makeScalableDocument({ image: "https://cdn.example.com/old.png" });
+    const regenerated = { ...original, image: "https://cdn.example.com/new.png" };
+    const onApply = vi.fn();
+    const onRevert = vi.fn();
+    const { result, rerender } = renderHook(() =>
+      useUndoableOp<RecipeDocument>(async (doc) => ({ ...doc, image: regenerated.image })),
+    );
+
+    await act(async () => {
+      await result.current.run(original, onApply);
+    });
+    rerender();
+    expect(onApply).toHaveBeenCalledWith(regenerated);
+    expect(result.current.isReview).toBe(true);
+    expect(result.current.previous?.image).toBe(original.image);
+
+    act(() => result.current.undo(onRevert));
+    expect(onRevert).toHaveBeenCalledWith(original);
+    expect(result.current.isReview).toBe(false);
   });
 
   it("clear drops the buffer without reverting", async () => {
