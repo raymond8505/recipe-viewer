@@ -16,7 +16,8 @@ export interface SaveRecipeBody {
   /**
    * The column-backed scalars. `description` and `notes` are nullable because
    * emptying either field is a CLEAR — an omitted key means "leave it alone".
-   * `image` is omitted unless a newly uploaded file replaced it.
+   * `image` is omitted unless the edit replaced it — an uploaded file or a
+   * regenerated image.
    */
   name: string;
   description: string | null;
