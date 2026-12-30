@@ -986,6 +986,18 @@ describe("updateRecipeRow", () => {
       expect(updates[0]).not.toHaveProperty("notes");
       expect(updates[0]).not.toHaveProperty("cooking_notes");
     });
+
+    // The /update route forwards a body with no image as `image: undefined`:
+    // the key is present, and only its value says "leave it alone".
+    it("leaves the image alone when the patch carries it as undefined", async () => {
+      const { updates } = makeWriteSupabaseMock({
+        selectSingle: { data: existing, error: null },
+        updateSingle: { data: existing, error: null },
+      });
+
+      await updateRecipeRow("r1", { description: "Fresh blurb", image: undefined });
+      expect(updates[0]).not.toHaveProperty("image");
+    });
   });
 
   // The column has a now() default and no trigger, so the repo layer is what
