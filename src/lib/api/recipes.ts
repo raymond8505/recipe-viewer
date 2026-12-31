@@ -7,6 +7,8 @@ import type {
   RecipeIngredientGroup,
   RecipeIngredientGroupInput,
   RecipeInstructionGroup,
+  RecipesResult,
+  SchemaOrgRecipe,
   SchemaRecipe,
 } from "@/types/recipe";
 import type { RecipeStatus } from "@/lib/schemas/recipe";
@@ -67,6 +69,34 @@ export interface SavedRecipe {
   updated_at: string;
   url: string;
   source: string;
+}
+
+/**
+ * Search the recipe list (cooking mode's "Add recipe to meal" box). The route
+ * refuses a request without the `x-requested-by` header.
+ */
+export async function fetchRecipes(opts?: {
+  q?: string;
+  limit?: number;
+  signal?: AbortSignal;
+}): Promise<RecipesResult> {
+  const params = new URLSearchParams();
+  if (opts?.q) params.set("q", opts.q);
+  if (opts?.limit) params.set("limit", String(opts.limit));
+  const qs = params.toString();
+
+  const res = await fetch(`/api/recipes${qs ? `?${qs}` : ""}`, {
+    signal: opts?.signal,
+    headers: { "x-requested-by": "recipe-viewer" },
+  });
+  if (!res.ok) {
+    throw new Error(`Recipe search failed with status ${res.status}`);
+  }
+  const body = await res.json();
+  if (!Array.isArray(body.data)) {
+    throw new Error("Recipe search returned no recipes");
+  }
+  return body;
 }
 
 /**
@@ -217,6 +247,69 @@ export async function normalizeRecipe(recipeId: string): Promise<void> {
   });
   if (!res.ok) {
     throw new Error(`Normalization request failed with status ${res.status}`);
+  }
+}
+
+/**
+ * Re-scrape the recipe's source page. Nothing is stored: the recipe comes back
+ * for review, the lines as text only, and is persisted through `saveRecipe`.
+ */
+export async function rescrapeRecipe(recipeId: string): Promise<{
+  schema: SchemaOrgRecipe;
+  ingredients: RecipeIngredientGroupInput[];
+  instructions: RecipeInstructionGroup[];
+}> {
+  const res = await fetch(`/api/recipes/${recipeId}/rescrape`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    throw new Error(`Re-scrape failed with status ${res.status}`);
+  }
+  const body = await res.json();
+  if (
+    !body.schema ||
+    !Array.isArray(body.ingredients) ||
+    !Array.isArray(body.instructions)
+  ) {
+    throw new Error("Re-scrape returned no recipe");
+  }
+  return {
+    schema: body.schema,
+    ingredients: body.ingredients,
+    instructions: body.instructions,
+  };
+}
+
+/**
+ * Generate a new image for the recipe and return its URL. Like a re-scrape it
+ * is a proposal: the image is only the recipe's once `saveRecipe` stores it.
+ */
+export async function regenerateRecipeImage(recipeId: string): Promise<string> {
+  const res = await fetch(`/api/recipes/${recipeId}/regenerate-image`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    throw new Error(`Image regeneration failed with status ${res.status}`);
+  }
+  const body = await res.json();
+  if (!body.image || typeof body.image !== "string") {
+    throw new Error("Image regeneration returned no image URL");
+  }
+  return body.image;
+}
+
+/** Store cooking mode's notes. A blank string clears them. */
+export async function saveCookingNotes(
+  recipeId: string,
+  cookingNotes: string,
+): Promise<void> {
+  const res = await fetch(`/api/recipes/${recipeId}/notes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cookingNotes }),
+  });
+  if (!res.ok) {
+    throw new Error(`Cooking notes save failed with status ${res.status}`);
   }
 }
 

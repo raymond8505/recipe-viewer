@@ -24,7 +24,12 @@ import { useScalableRecipe } from "@/hooks/useScalableRecipe";
 import { useRecipeEditor } from "@/hooks/useRecipeEditor";
 import { useUndoableOp, type OpState } from "@/hooks/useUndoableOp";
 import { useImageUpload } from "@/hooks/useImageUpload";
-import { normalizeRecipe, saveRecipe } from "@/lib/api/recipes";
+import {
+  normalizeRecipe,
+  regenerateRecipeImage,
+  rescrapeRecipe,
+  saveRecipe,
+} from "@/lib/api/recipes";
 import { DEFAULT_MAX_IMAGE_BYTES } from "@/lib/imageTypes";
 import CookingModeButton from "./CookingModeButton";
 import RecipeControls from "./RecipeControls";
@@ -124,31 +129,20 @@ export default function RecipeDetail({
   const imageUpload = useImageUpload(maxImageBytes);
   const rescrape = useUndoableOp<RecipeDocument>(
     useCallback(async () => {
-      const res = await fetch(`/api/recipes/${recipe.id}/rescrape`, {
-        method: "POST",
-      });
-      if (!res.ok) throw new Error();
-      const { schema: updated, ingredients, instructions } = await res.json();
-      if (!updated || !Array.isArray(ingredients) || !Array.isArray(instructions)) {
-        throw new Error();
-      }
+      const { schema, ingredients, instructions } = await rescrapeRecipe(
+        recipe.id,
+      );
       // The scraped lines are text only until the review is saved; drafting
       // them gives the page real ingredients to render and scale meanwhile.
-      return draftRecipeDocument(updated, ingredients, instructions);
+      return draftRecipeDocument(schema, ingredients, instructions);
     }, [recipe.id]),
   );
   const regenImage = useUndoableOp<RecipeDocument>(
     useCallback(
-      async (current) => {
-        const res = await fetch(`/api/recipes/${recipe.id}/regenerate-image`, {
-          method: "POST",
-        });
-        if (!res.ok) throw new Error();
-        const result = await res.json();
-        if (!result.image || typeof result.image !== "string")
-          throw new Error();
-        return { ...current, image: result.image };
-      },
+      async (current) => ({
+        ...current,
+        image: await regenerateRecipeImage(recipe.id),
+      }),
       [recipe.id],
     ),
   );

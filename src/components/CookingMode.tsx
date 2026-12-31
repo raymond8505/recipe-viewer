@@ -15,6 +15,7 @@ import { ScalableRecipe, formatScaledIngredient } from "@/lib/ScalableRecipe";
 import { recipeNormalizedNutrition } from "@/lib/nutritionMath";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { recipeDocument } from "@/lib/recipeDocument";
+import { saveCookingNotes } from "@/lib/api/recipes";
 import TimerColumn from "@/components/cooking/TimerColumn";
 import TimerCard from "@/components/cooking/TimerCard";
 import AddTimerModal from "@/components/cooking/AddTimerModal";
@@ -168,12 +169,7 @@ export default function CookingMode({
     const t = setTimeout(async () => {
       setNotesSaveState("saving");
       try {
-        const res = await fetch(`/api/recipes/${recipe.id}/notes`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ cookingNotes }),
-        });
-        if (!res.ok) throw new Error();
+        await saveCookingNotes(recipe.id, cookingNotes);
         setNotesSaveState("saved");
         setTimeout(() => setNotesSaveState("idle"), 2000);
       } catch {
