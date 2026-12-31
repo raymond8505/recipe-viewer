@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { loginWithPassword, logout } from "@/lib/api/auth";
 import { Button } from "@/components/ui/button";
 import { PrimaryActionButton } from "@/components/buttons";
 
@@ -40,12 +41,7 @@ export default function AuthButton({ isLoggedIn }: { isLoggedIn: boolean }) {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      if (res.ok) {
+      if (await loginWithPassword(password)) {
         close();
         router.refresh();
       } else {
@@ -59,7 +55,7 @@ export default function AuthButton({ isLoggedIn }: { isLoggedIn: boolean }) {
   }
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await logout();
     router.refresh();
   }
 
