@@ -202,6 +202,33 @@ describe("POST /api/recipes/[id]/update", () => {
     expect(await res.json()).toMatchObject({ instructions });
   });
 
+  // The editor sends `image` only when an edit replaced it (an upload or a
+  // regenerated image), and re-seeds the page from the echoed column.
+  it("passes a replacement image to the repo and echoes the stored one", async () => {
+    const { updateRecipeRow } = await import("@/lib/recipes");
+    const image = "https://cdn.example.com/regenerated.png";
+    vi.mocked(updateRecipeRow).mockResolvedValueOnce({ ...storedRecipe, image });
+
+    const res = await POST(
+      makeJsonRequest({ schema: {}, image, status: "draft" }),
+      makeParams(),
+    );
+
+    expect(updateRecipeRow).toHaveBeenCalledWith(
+      "recipe-1",
+      expect.objectContaining({ image }),
+    );
+    expect(await res.json()).toMatchObject({ image });
+  });
+
+  it("forwards no image when the body has none, so the stored one is kept", async () => {
+    const { updateRecipeRow } = await import("@/lib/recipes");
+
+    await POST(makeJsonRequest({ schema: {}, status: "draft" }), makeParams());
+
+    expect(vi.mocked(updateRecipeRow).mock.calls[0][1].image).toBeUndefined();
+  });
+
   // isOwnRecipe reads casing leniently, but the column also feeds the ?source=
   // browse filter and MCP search_recipes, which match exactly — so the stored
   // own-recipe value is folded to the lowercase literal on the way in.

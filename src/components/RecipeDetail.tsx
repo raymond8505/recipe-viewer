@@ -255,10 +255,11 @@ export default function RecipeDetail({
         times,
       } = editor.buildPatch(doc);
       // A staged file is uploaded only once the rest of the save is going
-      // through, so an abandoned edit leaves no orphan in storage.
-      const image = imageUpload.isStaged
-        ? await imageUpload.upload(recipe.id)
-        : undefined;
+      // through, so an abandoned edit leaves no orphan in storage. A
+      // regenerated image is already in storage; its URL is on the document.
+      let image: string | undefined;
+      if (imageUpload.isStaged) image = await imageUpload.upload(recipe.id);
+      else if (regenImage.isReview && doc.image) image = doc.image;
       const result = await saveRecipe(recipe.id, {
         schema: updatedSchema,
         name,

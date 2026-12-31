@@ -878,6 +878,132 @@ describe("RecipeDetail — controls section", () => {
     expect(mockFetch.mock.calls[1][0]).toContain("/update");
   });
 
+  it("saves a regenerated image when its review is confirmed", async () => {
+    const regenerated = "https://example.com/regenerated.png";
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ image: regenerated }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ...rescrapeSavedFixture, image: regenerated, status: "draft" }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(<RecipeDetail recipe={makeRecipe()} isLoggedIn={true} />);
+    await clickAndConfirm(/regen image/i);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^confirm$/i })).toBeTruthy();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^confirm$/i }));
+    });
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    const [updateUrl, updateInit] = mockFetch.mock.calls[1];
+    expect(updateUrl).toContain("/update");
+    expect(JSON.parse(updateInit.body).image).toBe(regenerated);
+    expect(screen.getByRole("img")).toBeTruthy();
+  });
+
+  it("saves an uploaded image when its review is confirmed", async () => {
+    // jsdom doesn't implement object URLs; the staged file's preview needs one.
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    const uploaded = "https://example.com/uploaded.png";
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ image: uploaded }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ...rescrapeSavedFixture, image: uploaded, status: "draft" }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(<RecipeDetail recipe={makeRecipe()} isLoggedIn={true} />);
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/choose image file to upload/i), {
+        target: {
+          files: [new File(["png"], "photo.png", { type: "image/png" })],
+        },
+      });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^confirm$/i }));
+    });
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    expect(mockFetch.mock.calls[0][0]).toContain("/upload-image");
+    const [updateUrl, updateInit] = mockFetch.mock.calls[1];
+    expect(updateUrl).toContain("/update");
+    expect(JSON.parse(updateInit.body).image).toBe(uploaded);
+    expect(screen.getByRole("img")).toBeTruthy();
+  });
+
+  it("restores the original image when a regen review is cancelled", async () => {
+    const original = "https://example.com/original.png";
+    const mockFetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ image: "https://example.com/regenerated.png" }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <RecipeDetail recipe={makeRecipe({}, { image: original })} isLoggedIn={true} />,
+    );
+    const imageSrc = () => screen.getByRole("img").getAttribute("src") ?? "";
+    const originalSrc = imageSrc();
+    await clickAndConfirm(/regen image/i);
+    await waitFor(() => expect(imageSrc()).not.toBe(originalSrc));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^cancel$/i }));
+    });
+
+    expect(imageSrc()).toBe(originalSrc);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the stored image alone on a save that didn't replace it", async () => {
+    const mockFetch = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ...rescrapeSavedFixture,
+          image: "https://example.com/original.png",
+          status: "draft",
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    render(
+      <RecipeDetail
+        recipe={makeRecipe({}, { image: "https://example.com/original.png" })}
+        isLoggedIn={true}
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^edit$/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    });
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).not.toHaveProperty("image");
+  });
+
   it("shows error message when re-scrape fails", async () => {
     vi.stubGlobal(
       "fetch",
