@@ -38,6 +38,12 @@ const UNIT_DEFS: Record<string, UnitDef> = {
 };
 
 /**
+ * Every unit key, in the canonical spelling a parsed line carries as its
+ * `unit` — what a caller outside the parser (an MCP argument) names a unit by.
+ */
+export const UNIT_NAMES: readonly string[] = Object.freeze(Object.keys(UNIT_DEFS));
+
+/**
  * Metric weight/volume units accepted for a recipeYield `valueReference` — the
  * metric subset of UNIT_DEFS keys (weight: g/kg, volume: ml/l). Canonical
  * symbols, rendered verbatim in the nutrition per-serving label. Consumed by the
@@ -633,6 +639,36 @@ export function readAsMeasure(
         : readConverted(value, storedUnit, unit, tolerance);
     // MEASURE_UNITS runs largest first and the improvement must clear
     // TIE_EPSILON, so equal drifts leave the larger unit holding `best`.
+    if (candidate && (!best || candidate.drift < best.drift - TIE_EPSILON)) best = candidate;
+  }
+  return best && { unit: best.unit, value: best.value };
+}
+
+/**
+ * Read a COMPUTED volume — a scaled amount, say — as the measure it suits.
+ *
+ * readAsMeasure trusts the stored unit's figure as the recipe's own, which is
+ * right for a figure the recipe states and wrong for one arithmetic produced:
+ * ⅔ cup scaled by ⅔ is 0.444 cup, which no cup measure holds, while 7 tbsp sits
+ * within 2% of it. Here the stored unit is one more candidate read onto its
+ * lattice, exempt from MAX_SCOOPS as the recipe's own unit always is.
+ *
+ * @returns null when no unit has a size within the tolerance.
+ */
+export function readComputedAsMeasure(
+  value: number,
+  storedUnit: string | null,
+  tolerance = READING_TOLERANCE,
+): { unit: string; value: number } | null {
+  if (!isVolumeUnit(storedUnit) || !Number.isFinite(value) || value <= 0) return null;
+
+  let best: { unit: string; value: number; drift: number } | null = null;
+  for (const unit of MEASURE_UNITS) {
+    const snapped = unit === storedUnit ? snapToMeasuringSize(value, unit, tolerance) : null;
+    const candidate =
+      unit === storedUnit
+        ? snapped && { unit, value: snapped.value, drift: snapped.drift }
+        : readConverted(value, storedUnit, unit, tolerance);
     if (candidate && (!best || candidate.drift < best.drift - TIE_EPSILON)) best = candidate;
   }
   return best && { unit: best.unit, value: best.value };

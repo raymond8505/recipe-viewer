@@ -65,6 +65,14 @@ import {
   INGREDIENT_LINE_MAX_LENGTH,
 } from "@/lib/schemas/recipe";
 import { IMAGE_CONTENT_TYPES } from "@/lib/imageTypes";
+import {
+  DEFAULT_SCALE_AMOUNT_MODE,
+  recipeScaleInputSchema,
+  SCALE_ACTION_TYPES,
+  SCALE_AMOUNT_MODES,
+  SCALE_STATE_ROUND_TRIP,
+} from "@/lib/schemas/scale";
+import { UNIT_NAMES } from "@/lib/units";
 
 const descriptionOf = (name: string) => {
   const tool = TOOLS.find((t) => t.name === name);
@@ -94,10 +102,15 @@ describe("cross-tool citations", () => {
   // ${TOOL.x} makes a rename fail the build, but only where it was used. This
   // catches a tool name typed straight into a sentence and then left behind.
   it("only ever names tools that exist", () => {
+    // scale_recipe's action types share its prefix and are not tools; they
+    // are cited from their own list, which is guarded below.
+    const actionTypes: readonly string[] = SCALE_ACTION_TYPES;
     const cited = new Set(
-      [ALL_DESCRIPTIONS, JSON.stringify(TOOL_SCHEMAS)]
-        .join("\n")
-        .match(/\b(?:search|get|create|update|delete|clear|upload)_[a-z_]+\b/g) ?? [],
+      (
+        [ALL_DESCRIPTIONS, JSON.stringify(TOOL_SCHEMAS)]
+          .join("\n")
+          .match(/\b(?:search|get|create|update|delete|clear|upload|scale)_[a-z_]+\b/g) ?? []
+      ).filter((name) => !actionTypes.includes(name)),
     );
     expect([...cited].sort()).toEqual(
       [...cited].filter((name) => (TOOL_NAMES as readonly string[]).includes(name)).sort(),
@@ -106,6 +119,41 @@ describe("cross-tool citations", () => {
 
   it("actually cites something (the scanner isn't matching an empty set)", () => {
     expect(ALL_DESCRIPTIONS).toContain("search_ingredients");
+  });
+});
+
+describe("scale_recipe's action contract", () => {
+  const actions = TOOL_SCHEMAS.scale_recipe.properties.actions.items.oneOf;
+
+  it("offers exactly the actions the validator takes, in its order", () => {
+    expect(actions.map((a) => a.properties.type.const)).toEqual([...SCALE_ACTION_TYPES]);
+  });
+
+  it("names every action in the description, as one list", () => {
+    expect(descriptionOf(TOOL.scale_recipe)).toContain(SCALE_ACTION_TYPES.join(", "));
+  });
+
+  it("offers an anchor in the units a parsed line carries", () => {
+    const anchor = actions.find((a) => a.properties.type.const === "anchor_ingredient");
+    expect(anchor?.properties).toMatchObject({ unit: { enum: [...UNIT_NAMES] } });
+  });
+
+  it("offers the amounts modes the validator takes, with the default it applies", () => {
+    expect(TOOL_SCHEMAS.scale_recipe.properties.amounts).toMatchObject({
+      enum: [...SCALE_AMOUNT_MODES],
+      default: DEFAULT_SCALE_AMOUNT_MODE,
+    });
+    expect(recipeScaleInputSchema.parse({ recipe: { id: "r1" } }).amounts).toBe(
+      DEFAULT_SCALE_AMOUNT_MODE,
+    );
+    expect(descriptionOf(TOOL.scale_recipe)).toContain(SCALE_AMOUNT_MODES.join(" or "));
+  });
+
+  it("states the state round trip on the field and in the description", () => {
+    expect(TOOL_SCHEMAS.scale_recipe.properties.state.description).toContain(
+      SCALE_STATE_ROUND_TRIP,
+    );
+    expect(descriptionOf(TOOL.scale_recipe)).toContain(SCALE_STATE_ROUND_TRIP);
   });
 });
 

@@ -23,6 +23,7 @@ export const TOOL_NAMES = [
   "update_ingredient",
   "delete_ingredient",
   "get_recipe",
+  "scale_recipe",
   "get_token",
   "create_recipe_simple",
   "create_recipe_detailed",

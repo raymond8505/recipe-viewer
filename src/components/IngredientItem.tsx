@@ -1,20 +1,9 @@
 "use client";
 
 import { useState, useRef } from "react";
-import type { ScaledIngredient } from "@/lib/ScalableRecipe";
-import type { ParsedAmount } from "@/lib/units";
+import { readScaledIngredient, type ScaledIngredient } from "@/lib/ScalableRecipe";
 import UnitSelector from "@/components/UnitSelector";
-import {
-  convertWithDensity,
-  getUnitDisplay,
-  formatParsedAmount,
-  formatMeasureAmount,
-  parseAmountToken,
-  convertAmountForDisplay,
-  readAsMeasure,
-  readAmountInSystem,
-  otherSystem,
-} from "@/lib/units";
+import { convertWithDensity, formatParsedAmount, parseAmountToken } from "@/lib/units";
 
 interface IngredientItemProps {
   ingredient: ScaledIngredient;
@@ -28,7 +17,7 @@ interface IngredientItemProps {
 }
 
 export default function IngredientItem({ ingredient, onAnchor }: IngredientItemProps) {
-  const { parsed, scaledAmount, unit, rest, original, densityGPerMl } = ingredient;
+  const { unit, rest, original, densityGPerMl } = ingredient;
   // null = read the amount as a measure. Non-null = user explicitly picked, sticky.
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -44,61 +33,12 @@ export default function IngredientItem({ ingredient, onAnchor }: IngredientItemP
   // the abandoned text — onBlur={commitEdit} still runs on the way out.
   const editCancelled = useRef(false);
 
-  if (!parsed || !scaledAmount) {
+  const reading = readScaledIngredient(ingredient, selectedUnit);
+  if (!reading) {
     return <>{original}</>;
   }
-
-  // The unit the amount reads best in, which is rarely the unit it is stored in:
-  // readAsMeasure picks it and carries the measuring size the amount reads as.
-  // A range keeps its source unit, because its midpoint can straddle a unit
-  // boundary (1.5 tsp ≈ 7.4 ml) and "0.3-0.7 tbsp" reads worse than the
-  // "1-2 tsp" it came from. A pick from the dropdown overrides the choice and is
-  // sticky, so anyone can ask for a unit the amount reads badly in.
-  const reading =
-    selectedUnit === null && scaledAmount.kind === "single"
-      ? readAsMeasure(scaledAmount.value, unit)
-      : null;
-  const pickedUnit = selectedUnit ?? reading?.unit ?? unit;
-
-  // Converted from the unrounded scaled value: rounding before the conversion
-  // would feed it the ¼ → 0.3 precision loss, and every reading downstream
-  // inherits it. Rounding is the last thing that happens to an amount.
-  //
-  // Null means the pick cannot convert, which a dropdown restricted to
-  // convertible units does not offer — but `selectedUnit` is sticky and
-  // IngredientGroup keys rows by id, so a line switched to grams and then
-  // reworded into "2-inch piece ginger" arrives here holding a pick its new unit
-  // cannot reach. The recipe's own unit always can.
-  const converted: ParsedAmount | null = reading
-    ? { kind: "single", value: reading.value }
-    : convertAmountForDisplay(scaledAmount, unit, pickedUnit, densityGPerMl);
-  const displayUnit = converted ? pickedUnit : unit;
-  const displayAmount: ParsedAmount = converted ?? scaledAmount;
-  const displayString = formatMeasureAmount(displayAmount);
-  // The second figure on the line is whichever one the headline is not:
-  //
-  //   - headline in a unit the recipe does not use — the recipe's own figure,
-  //     exactly as stored. A reading may sit a seventh away, so it is a measure
-  //     of its own rather than what the recipe says, and what it says stays on
-  //     the line.
-  //   - headline in the recipe's own unit — the same amount in the other
-  //     measuring system, because otherwise nothing on the line answers "what do
-  //     I reach for". It is a conversion of the figure beside it rather than the
-  //     figure itself, which is what the approximate sign marks.
-  const storedFigure =
-    unit && displayUnit !== unit
-      ? `${formatMeasureAmount(scaledAmount)} ${getUnitDisplay(unit)}`
-      : null;
-  const crossSystem =
-    unit && displayUnit === unit
-      ? readAmountInSystem(scaledAmount, unit, otherSystem(unit))
-      : null;
-  const hint = storedFigure
-    ? { text: storedFigure, approximate: false }
-    : crossSystem && {
-        text: `${formatMeasureAmount(crossSystem.amount)} ${getUnitDisplay(crossSystem.unit)}`,
-        approximate: true,
-      };
+  const { amount: displayAmount, unit: displayUnit, amountText: displayString, hint } =
+    reading;
 
   function startEdit() {
     // Seeded with the decimal and never the glyph: a text input is where someone

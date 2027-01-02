@@ -72,7 +72,6 @@ export default function NutritionPanel({
 
   const nutrition = recipe.nutrition()!;
   const portions = recipe.displayPortions;
-  const canStep = recipe.baseServings != null;
 
   return (
     <div className="mt-8 p-4 border border-border rounded-2xl">
@@ -111,24 +110,22 @@ export default function NutritionPanel({
             ))}
           </div>
           {breakdownLink}
-          {canStep && (
-            <div className="flex items-center gap-1">
-              <PortionStepperButton
-                direction="decrease"
-                onClick={() => onSplitPortions(Math.max(1, portions - 1))}
-                disabled={portions <= 1}
-                aria-label="Larger portion size"
-              />
-              <span className="font-semibold text-foreground min-w-12 text-center tabular-nums text-sm">
-                1/{portions}
-              </span>
-              <PortionStepperButton
-                direction="increase"
-                onClick={() => onSplitPortions(portions + 1)}
-                aria-label="Smaller portion size"
-              />
-            </div>
-          )}
+          <div className="flex items-center gap-1">
+            <PortionStepperButton
+              direction="decrease"
+              onClick={() => onSplitPortions(Math.max(1, portions - 1))}
+              disabled={portions <= 1}
+              aria-label="Larger portion size"
+            />
+            <span className="font-semibold text-foreground min-w-12 text-center tabular-nums text-sm">
+              1/{portions}
+            </span>
+            <PortionStepperButton
+              direction="increase"
+              onClick={() => onSplitPortions(portions + 1)}
+              aria-label="Smaller portion size"
+            />
+          </div>
         </div>
       </div>
       {/* Same resolved values, same basis — only the layout differs. The label

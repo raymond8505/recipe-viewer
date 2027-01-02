@@ -108,23 +108,14 @@ describe("NutritionPanel", () => {
     expect(decreaseBtn).toBeDisabled();
   });
 
-  it("hides stepper when the recipe has no serving count", () => {
-    // No count means nothing to divide by, so nothing resolves — the panel
-    // needs the breakdown link to render its shell at all.
+  it("splits an uncounted recipe from one whole-recipe serving", () => {
     const r = makeNutritionRecipe(
       { calories_kcal: 1400 },
       { servings_amount: null },
     );
-    render(
-      <NutritionPanel
-        recipe={r}
-        onSplitPortions={() => {}}
-        ingredientsHref="/recipes/r-1/ingredients"
-      />,
-    );
-    expect(screen.queryByRole("button", { name: /larger portion size/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /smaller portion size/i })).toBeNull();
-    expect(screen.getByText("No nutrition data on this recipe yet.")).toBeTruthy();
+    render(<NutritionPanel recipe={r} onSplitPortions={() => {}} />);
+    expect(screen.getByText("1/1")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /smaller portion size/i })).toBeTruthy();
   });
 
   it("shows the per-serving weight when the recipe carries a total weight", () => {

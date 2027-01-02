@@ -12,14 +12,15 @@ interface TimeYieldStatsProps {
   totalTime?: string | null;
   /**
    * The servings columns. `servingsAmount` null means the recipe has no serving
-   * count, and the cell is skipped; `servingsUnit` null means the source named
-   * none, and the generic fallback labels it.
+   * count, and the static cell is skipped; `servingsUnit` null means the source
+   * named none, and the generic fallback labels it.
    */
   servingsAmount?: number | null;
   servingsUnit?: string | null;
   /**
    * When non-null (and `onServingsChange` is provided), the servings cell is a
-   * scalable stepper; otherwise it renders the stored servings as a static stat.
+   * scalable stepper — even with no stored count, which scales from one
+   * serving; otherwise it renders the stored servings as a static stat.
    */
   currentServings?: number | null;
   onServingsChange?: (n: number) => void;
@@ -76,11 +77,13 @@ export default function TimeYieldStats({
   timesEdit,
   className,
 }: TimeYieldStatsProps) {
+  const scalable = currentServings != null && onServingsChange != null;
   if (
     !prepTime &&
     !cookTime &&
     !totalTime &&
     servingsAmount == null &&
+    !scalable &&
     !servingsEdit &&
     !timesEdit
   )
@@ -107,20 +110,19 @@ export default function TimeYieldStats({
         )}
         {servingsEdit ? (
           <ServingsInputCell {...servingsEdit} />
+        ) : scalable ? (
+          <ServingsControl
+            servings={currentServings}
+            onChange={onServingsChange}
+            unitLabel={servingsUnit?.trim() || undefined}
+          />
         ) : (
-          servingsAmount != null &&
-          (currentServings != null && onServingsChange ? (
-            <ServingsControl
-              servings={currentServings}
-              onChange={onServingsChange}
-              unitLabel={servingsUnit?.trim() || undefined}
-            />
-          ) : (
+          servingsAmount != null && (
             <Stat
               label="Servings"
               value={formatServings(servingsAmount, servingsUnit ?? null) ?? ""}
             />
-          ))
+          )
         )}
       </div>
     </section>

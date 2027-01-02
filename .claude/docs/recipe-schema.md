@@ -68,6 +68,12 @@ back.
   `nutritionUnitLabel` does, so the panel's phrase and the published value cannot drift. Its only two
   consumers are RecipeDetail's JSON-LD and MCP `get_recipe`; nothing in the UI renders it.
 - **`formatServings(amount, unit)` is the one display formatter** and singularizes at a count of 1.
+- **A null count is one serving wherever the count is consumed, and stays null where it is stored.**
+  `ScalableRecipe.baseServings` is `servings_amount ?? DEFAULT_BASE_SERVINGS` (1, `format.ts`), so
+  every recipe scales by servings and an uncounted recipe's nutrition is the whole recipe as "1
+  serving" — in the panel, the card badges, JSON-LD and MCP. `baseServingsIsDefault` says which.
+  Nothing writes the 1 back: the column's null is what keeps `schemaOrgYield` from publishing a
+  yield the recipe never stated, and what leaves the editor's count blank for someone to fill in.
 - **UI:** editing mirrors the times — `TimeYieldStats` takes `servingsAmount` / `servingsUnit`, and
   its `servingsEdit` prop takes precedence over the stepper and forces the band to render even with
   zero stats, so a recipe with no count can gain one. The cell components `Stat` and

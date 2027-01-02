@@ -512,6 +512,14 @@ export function singularServingUnit(unit: string | null): string {
   return /s$/i.test(trimmed) ? trimmed.slice(0, -1) : trimmed;
 }
 
+/**
+ * The serving count a recipe with no `servings_amount` is scaled and divided
+ * by: the whole recipe is one serving. Applied where the count is CONSUMED
+ * (scaling, nutrition) and never written back — the column stays null, which is
+ * how the editor and the yield on the wire still know no count was stated.
+ */
+export const DEFAULT_BASE_SERVINGS = 1;
+
 // ---------------------------------------------------------------------------
 // The outbound Schema.org edge.
 //

@@ -43,6 +43,20 @@ describe("TimeYieldStats", () => {
     expect(onServingsChange).toHaveBeenCalledWith(3);
   });
 
+  it("steps a recipe with no stored count, from one serving", async () => {
+    const onServingsChange = vi.fn();
+    render(
+      <TimeYieldStats
+        servingsAmount={null}
+        currentServings={1}
+        onServingsChange={onServingsChange}
+      />,
+    );
+    expect(screen.getByText("1")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Increase servings"));
+    expect(onServingsChange).toHaveBeenCalledWith(2);
+  });
+
   it("labels the stepper with the servings unit", () => {
     render(
       <TimeYieldStats
