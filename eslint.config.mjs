@@ -1,4 +1,5 @@
 import nextConfig from "eslint-config-next/core-web-vitals";
+import noUiFetch from "./eslint/noUiFetch.mjs";
 
 const config = [
   { ignores: [".next/**", "public/**", "storybook-static/**", "node_modules/**"] },
@@ -12,6 +13,7 @@ const config = [
       "react-hooks/refs": "off",
     },
   },
+  noUiFetch,
 ];
 
 export default config;

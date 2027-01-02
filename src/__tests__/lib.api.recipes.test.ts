@@ -1,12 +1,21 @@
 // @vitest-environment node
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
+  fetchRecipes,
   normalizeRecipe,
+  regenerateRecipeImage,
+  rescrapeRecipe,
+  saveCookingNotes,
   saveRecipe,
   updateRecipeIngredientLine,
   uploadRecipeImageFile,
 } from "@/lib/api/recipes";
-import { makeIngredientLines, makeSteps } from "@/fixtures";
+import {
+  makeIngredientLines,
+  makeRecipe,
+  makeSteps,
+  rescrapeResponseFixture,
+} from "@/fixtures";
 
 function mockFetchOnce(status: number, body: object) {
   const mock = vi.fn().mockResolvedValue(
@@ -191,5 +200,114 @@ describe("normalizeRecipe", () => {
     mockFetchOnce(500, { error: "boom" });
 
     await expect(normalizeRecipe("recipe-1")).rejects.toThrow(/500/);
+  });
+});
+
+describe("fetchRecipes", () => {
+  it("GETs the search with the header the route requires", async () => {
+    const result = { data: [makeRecipe("r1", "Cake")], count: 1 };
+    const mock = mockFetchOnce(200, result);
+    const controller = new AbortController();
+
+    const out = await fetchRecipes({
+      q: "chocolate cake",
+      limit: 8,
+      signal: controller.signal,
+    });
+
+    expect(out).toEqual(result);
+    const [requestUrl, init] = mock.mock.calls[0];
+    expect(requestUrl).toBe("/api/recipes?q=chocolate+cake&limit=8");
+    expect(init.signal).toBe(controller.signal);
+    expect(init.headers).toEqual({ "x-requested-by": "recipe-viewer" });
+  });
+
+  it("throws when a 200 response has no recipe list", async () => {
+    mockFetchOnce(200, { count: 0 });
+
+    await expect(fetchRecipes({ q: "cake" })).rejects.toThrow(/no recipes/);
+  });
+
+  it("throws when the response is not ok", async () => {
+    mockFetchOnce(403, { error: "Forbidden" });
+
+    await expect(fetchRecipes({ q: "cake" })).rejects.toThrow(/403/);
+  });
+});
+
+describe("rescrapeRecipe", () => {
+  it("POSTs to the rescrape route and returns the recipe for review", async () => {
+    const mock = mockFetchOnce(200, rescrapeResponseFixture);
+
+    const out = await rescrapeRecipe("recipe-1");
+
+    expect(out).toEqual(rescrapeResponseFixture);
+    const [requestUrl, init] = mock.mock.calls[0];
+    expect(requestUrl).toBe("/api/recipes/recipe-1/rescrape");
+    expect(init.method).toBe("POST");
+  });
+
+  // The review renders straight from this response, so a part missing from it
+  // would wipe that part of the page — fail at the boundary instead.
+  it.each(["schema", "ingredients", "instructions"] as const)(
+    "throws when a 200 response omits the %s",
+    async (key) => {
+      const { [key]: _omitted, ...partial } = rescrapeResponseFixture;
+      mockFetchOnce(200, partial);
+
+      await expect(rescrapeRecipe("recipe-1")).rejects.toThrow(/no recipe/);
+    },
+  );
+
+  it("throws when the response is not ok", async () => {
+    mockFetchOnce(502, { error: "Webhook failed" });
+
+    await expect(rescrapeRecipe("recipe-1")).rejects.toThrow(/502/);
+  });
+});
+
+describe("regenerateRecipeImage", () => {
+  it("POSTs to the regenerate route and returns the image URL", async () => {
+    const mock = mockFetchOnce(200, { image: "https://cdn.example.com/new.png" });
+
+    const url = await regenerateRecipeImage("recipe-1");
+
+    expect(url).toBe("https://cdn.example.com/new.png");
+    const [requestUrl, init] = mock.mock.calls[0];
+    expect(requestUrl).toBe("/api/recipes/recipe-1/regenerate-image");
+    expect(init.method).toBe("POST");
+  });
+
+  it("throws when image is present but not a string", async () => {
+    mockFetchOnce(200, { image: 42 });
+
+    await expect(regenerateRecipeImage("recipe-1")).rejects.toThrow(
+      /no image URL/,
+    );
+  });
+
+  it("throws when the response is not ok", async () => {
+    mockFetchOnce(502, { error: "Webhook failed" });
+
+    await expect(regenerateRecipeImage("recipe-1")).rejects.toThrow(/502/);
+  });
+});
+
+describe("saveCookingNotes", () => {
+  it("POSTs the notes under the cookingNotes key", async () => {
+    const mock = mockFetchOnce(200, { ok: true });
+
+    await saveCookingNotes("recipe-1", "Less salt next time.");
+
+    const [requestUrl, init] = mock.mock.calls[0];
+    expect(requestUrl).toBe("/api/recipes/recipe-1/notes");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ cookingNotes: "Less salt next time." });
+  });
+
+  it("throws when the response is not ok", async () => {
+    mockFetchOnce(500, { error: "Failed to save" });
+
+    await expect(saveCookingNotes("recipe-1", "notes")).rejects.toThrow(/500/);
   });
 });

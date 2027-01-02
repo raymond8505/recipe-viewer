@@ -28,6 +28,12 @@ vi.mock("@/hooks/useTimers", () => ({
   timerState: vi.fn(),
 }));
 
+vi.mock("@/lib/api/recipes", () => ({
+  fetchRecipes: vi.fn(),
+  saveCookingNotes: vi.fn(),
+}));
+import { fetchRecipes } from "@/lib/api/recipes";
+
 function makeRecipe(
   schema: Partial<SchemaRecipe> = {},
   ingredients: string[] = [],
@@ -231,10 +237,7 @@ describe("CookingMode — shopping list", () => {
     // selected lines, unscaled.
     const secondary = makeRecipe({}, ["1 cup rice"], [], { id: "2", name: "Side Salad" });
     secondary.id = "2";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ json: async () => ({ data: [secondary] }) }),
-    );
+    vi.mocked(fetchRecipes).mockResolvedValue({ data: [secondary], count: 1 });
     const recipe = makeRecipe({}, ["2 cups flour"], [], {
       servings_amount: 1,
       servings_unit: "serving",

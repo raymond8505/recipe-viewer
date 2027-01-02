@@ -2,6 +2,7 @@
 
 import { useRef, useState, useEffect } from "react";
 import type { RecipeRow } from "@/types/recipe";
+import { fetchRecipes } from "@/lib/api/recipes";
 import { SearchIcon, SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
@@ -57,12 +58,12 @@ export default function MealSearch({ excludeIds, onAdd }: MealSearchProps) {
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const res = await fetch(
-          `/api/recipes?q=${encodeURIComponent(value.trim())}&limit=8`,
-          { signal: controller.signal, headers: { "x-requested-by": "recipe-viewer" } }
-        );
-        const json: { data: RecipeRow[] } = await res.json();
-        setResults(json.data.filter((r) => !excludeIds.has(r.id)));
+        const { data } = await fetchRecipes({
+          q: value.trim(),
+          limit: 8,
+          signal: controller.signal,
+        });
+        setResults(data.filter((r) => !excludeIds.has(r.id)));
       } catch {
         // aborted or network error — ignore
       } finally {
